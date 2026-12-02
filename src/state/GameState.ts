@@ -25,6 +25,10 @@ export class GameState {
   labMinutesElapsed = 0;
   sessionElapsedSec = 0;
 
+  // Logs, notes, phone messages
+  logs: LogEntry[] = [];
+  private nextLogId = 1;
+
   private listeners = new Set<() => void>();
 
   constructor() {
@@ -40,5 +44,25 @@ export class GameState {
 
   emit(): void {
     for (const fn of this.listeners) fn();
+  }
+
+  getLabClockString(): string {
+    const totalMin = 3 * 60 + 12 + Math.floor(this.labMinutesElapsed);
+    const hh = Math.floor(totalMin / 60) % 24;
+    const mm = totalMin % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+
+  getLabClock12h(): string {
+    const totalMin = 3 * 60 + 12 + Math.floor(this.labMinutesElapsed);
+    const hh = Math.floor(totalMin / 60) % 24;
+    const mm = totalMin % 60;
+    const h12 = hh % 12 === 0 ? 12 : hh % 12;
+    return `${h12}:${String(mm).padStart(2, '0')} AM`;
+  }
+
+  addLog(category: LogEntry['category'], message: string, severity: LogEntry['severity'] = 'normal'): void {
+    this.logs.push({ id: this.nextLogId++, time: this.getLabClockString(), category, message, severity });
+    if (this.logs.length > 80) this.logs.shift();
   }
 }
