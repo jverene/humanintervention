@@ -16,6 +16,20 @@ import type {
   UserSettings,
 } from '../types.ts';
 
+const DEFAULT_PARAMS: PulseParams = { durationMs: 240, intervalSec: 2.4, intensityMv: 75 };
+
+export function sameParams(a: PulseParams, b: PulseParams): boolean {
+  return a.durationMs === b.durationMs && a.intervalSec === b.intervalSec && a.intensityMv === b.intensityMv;
+}
+
+function clamp(value: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, value));
+}
+
+function paramKey(p: PulseParams): string {
+  return `${p.durationMs}|${p.intervalSec.toFixed(1)}|${p.intensityMv}`;
+}
+
 export class GameState {
   phase: GamePhase = 'title';
   paused = false;
@@ -24,6 +38,11 @@ export class GameState {
   // Simulated lab clock starts at 03:12:00
   labMinutesElapsed = 0;
   sessionElapsedSec = 0;
+
+  // Pulse parameters currently staged on the sliders (always the player's own values)
+  currentParams: PulseParams = { ...DEFAULT_PARAMS };
+  pulseHistory: PulseRecord[] = [];
+  nextPulseId = 1;
 
   // Logs, notes, phone messages
   logs: LogEntry[] = [];
