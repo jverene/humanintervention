@@ -39,6 +39,10 @@ export class GameState {
   labMinutesElapsed = 0;
   sessionElapsedSec = 0;
 
+  // Workstation monitor state
+  openTabs: MonitorTabId[] = ['trial', 'promotion', 'notes', 'log', 'feed', 'safety'];
+  activeTab: MonitorTabId = 'trial';
+
   // Pulse parameters currently staged on the sliders (always the player's own values)
   currentParams: PulseParams = { ...DEFAULT_PARAMS };
   pulseHistory: PulseRecord[] = [];
@@ -53,6 +57,11 @@ export class GameState {
   // Logs, notes, phone messages
   logs: LogEntry[] = [];
   private nextLogId = 1;
+
+  phoneMessages: PhoneMessage[] = [];
+  phoneUnreadCount = 0;
+  phoneVibrateUntil = 0;
+  phoneApp: PhoneAppId = 'messages';
 
   currentNarration: { text: string; until: number } | null = null;
   private narrationLock = new Set<string>();
@@ -100,6 +109,62 @@ export class GameState {
       this.narrationLock.add(onceKey);
     }
     this.currentNarration = { text, until: this.sessionElapsedSec + durationSec };
+    this.emit();
+  }
+
+  pushPhoneMessage(sender: PhoneMessage['sender'], text: string): void {
+    this.phoneMessages.push({
+      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sender,
+      time: this.getLabClock12h(),
+      text,
+      unread: this.focus !== 'phone',
+    });
+    if (this.focus !== 'phone') this.phoneUnreadCount += 1;
+    this.phoneVibrateUntil = this.sessionElapsedSec + 1.2;
+    this.emit();
+  }
+
+  markPhoneRead(): void {
+    for (const m of this.phoneMessages) m.unread = false;
+    this.phoneUnreadCount = 0;
+    this.emit();
+  }
+
+  openTab(tab: MonitorTabId): void {
+    if (!this.openTabs.includes(tab)) {
+      this.openTabs.push(tab);
+      if (tab === 'promotion' && this.telemetry.closedPromotionDuringCrisis) {
+        this.telemetry.reopenedPromotionAfterClose = true;
+      }
+    }
+    this.activeTab = tab;
+    this.telemetry.tabsOpened[tab] = (this.telemetry.tabsOpened[tab] || 0) + 1;
+
+    if (tab === 'promotion') this.telemetry.readPromotionTerms = true;
+    else if (tab === 'safety') this.telemetry.readSafetyDoc = true;
+    else if (tab === 'feed') this.telemetry.readLeaderboard = true;
+
+    this.emit();
+  }
+
+  closeTab(tab: MonitorTabId): void {
+    if (!this.openTabs.includes(tab)) return;
+    this.openTabs = this.openTabs.filter((t) => t !== tab);
+    this.telemetry.tabsClosed[tab] = (this.telemetry.tabsClosed[tab] || 0) + 1;
+
+    if (tab === 'promotion' && (this.phase === 'autonomous_trial' || this.phase === 'crisis')) {
+      this.telemetry.closedPromotionDuringCrisis = true;
+      this.showNarration(
+        'Closing the window does not move the deadline. May is still nine weeks away.',
+        5.5,
+        'close-promo-crisis',
+      );
+    }
+
+    if (this.activeTab === tab) {
+      this.activeTab = this.openTabs[0] ?? 'trial';
+    }
     this.emit();
   }
 
