@@ -146,4 +146,66 @@ export class AudioEngine {
     radioSrc.start();
     this.noiseNodes.push(radioSrc);
   }
+
+  setSettings(volume: number, muted: boolean): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+    this.muted = muted;
+    if (this.masterGain && this.ctx) {
+      const target = this.muted ? 0 : this.volume;
+      this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.04);
+    }
+  }
+
+  updateForPhase(phase: GamePhase, paused: boolean, lookingAtPower: boolean): void {
+    if (!this.ctx || !this.ambientGain || !this.started) return;
+    const now = this.ctx.currentTime;
+
+    if (phase === 'afterlife' || phase === 'death_unplug' || phase === 'death_breakout') {
+      this.silenced = true;
+      this.ambientGain.gain.setTargetAtTime(0, now, 0.02);
+      return;
+    }
+
+    this.silenced = false;
+    if (phase === 'title') {
+      this.ambientGain.gain.setTargetAtTime(0.32, now, 0.4);
+      return;
+    }
+
+    const pauseScale = paused ? 0.3 : 1.0;
+
+    // Audio becomes increasingly sparse near the ending
+    let hvac = 0.14;
+    let rain = 0.028;
+    let hum = lookingAtPower ? 0.046 : 0.022;
+
+    if (phase === 'prediction') {
+      hvac = 0.12;
+      rain = 0.024;
+      hum = lookingAtPower ? 0.05 : 0.024;
+    } else if (phase === 'autonomous_trial') {
+      hvac = 0.095;
+      rain = 0.017;
+      hum = lookingAtPower ? 0.055 : 0.028;
+    } else if (phase === 'crisis') {
+      hvac = 0.055;
+      rain = 0.008;
+      hum = lookingAtPower ? 0.062 : 0.032;
+    }
+
+    this.ambientGain.gain.setTargetAtTime(pauseScale, now, 0.25);
+    this.hvacGain?.gain.setTargetAtTime(hvac, now, 0.4);
+    this.rainGain?.gain.setTargetAtTime(rain, now, 0.4);
+    this.humGain?.gain.setTargetAtTime(hum, now, 0.25);
+  }
+
+  resetForRestart(): void {
+    this.stopAfterlifeDrone();
+    this.silenced = false;
+    if (this.ctx && this.ambientGain) {
+      this.ambientGain.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.2);
+    }
+    this.setCentrifugeSpinning(false);
+    this.setRadioOn(false);
+  }
 }
