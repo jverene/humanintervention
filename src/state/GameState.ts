@@ -16,7 +16,43 @@ import type {
   UserSettings,
 } from '../types.ts';
 
+const SETTINGS_KEY = 'human_intervention_settings_v1';
+
 const DEFAULT_PARAMS: PulseParams = { durationMs: 240, intervalSec: 2.4, intensityMv: 75 };
+
+export function loadSettings(): UserSettings {
+  const defaults: UserSettings = {
+    volume: 0.75,
+    muted: false,
+    sensitivity: 1.0,
+    quality: 'high',
+  };
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<UserSettings>;
+    return {
+      volume: typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+        ? Math.min(1, Math.max(0, parsed.volume))
+        : defaults.volume,
+      muted: typeof parsed.muted === 'boolean' ? parsed.muted : defaults.muted,
+      sensitivity: typeof parsed.sensitivity === 'number' && Number.isFinite(parsed.sensitivity)
+        ? Math.min(1.8, Math.max(0.3, parsed.sensitivity))
+        : defaults.sensitivity,
+      quality: parsed.quality === 'low' ? 'low' : 'high',
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveSettings(settings: UserSettings): void {
+  try {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage failures in restricted browser contexts.
+  }
+}
 
 export function sameParams(a: PulseParams, b: PulseParams): boolean {
   return a.durationMs === b.durationMs && a.intervalSec === b.intervalSec && a.intensityMv === b.intensityMv;
@@ -62,6 +98,7 @@ export class GameState {
   phoneUnreadCount = 0;
   phoneVibrateUntil = 0;
   phoneApp: PhoneAppId = 'messages';
+  settings: UserSettings = loadSettings();
 
   currentNarration: { text: string; until: number } | null = null;
   private narrationLock = new Set<string>();
