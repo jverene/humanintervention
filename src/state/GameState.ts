@@ -29,6 +29,9 @@ export class GameState {
   logs: LogEntry[] = [];
   private nextLogId = 1;
 
+  currentNarration: { text: string; until: number } | null = null;
+  private narrationLock = new Set<string>();
+
   private listeners = new Set<() => void>();
 
   constructor() {
@@ -64,5 +67,14 @@ export class GameState {
   addLog(category: LogEntry['category'], message: string, severity: LogEntry['severity'] = 'normal'): void {
     this.logs.push({ id: this.nextLogId++, time: this.getLabClockString(), category, message, severity });
     if (this.logs.length > 80) this.logs.shift();
+  }
+
+  showNarration(text: string, durationSec = 6.5, onceKey?: string): void {
+    if (onceKey) {
+      if (this.narrationLock.has(onceKey)) return;
+      this.narrationLock.add(onceKey);
+    }
+    this.currentNarration = { text, until: this.sessionElapsedSec + durationSec };
+    this.emit();
   }
 }
