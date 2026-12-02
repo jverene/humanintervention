@@ -30,6 +30,14 @@ export type MonitorTabId =
   | 'feed'
   | 'safety';
 
+export type LenaReplyType = 'none' | 'secular' | 'playful' | 'enthusiastic';
+
+export type NoteStance = 'none' | 'colony_failure' | 'protocol_harm' | 'blank_saved';
+
+export type DeathRoute = 'none' | 'unplug_early' | 'unplug_late' | 'breakout_pulse' | 'breakout_delay';
+
+export type UnplugTiming = 'none' | 'early_calibration' | 'early_prediction' | 'mid_trial' | 'crisis';
+
 export type PulseOutcome =
   | 'manual'
   | 'accepted_prediction'
@@ -51,6 +59,37 @@ export interface PulseRecord {
   params: PulseParams;
   predicted: boolean;
   outcome: PulseOutcome;
+}
+
+export interface LogEntry {
+  id: number;
+  time: string;
+  category: 'AUTH' | 'PULSE' | 'MODEL' | 'SYSTEM' | 'ALERT' | 'REPORT';
+  message: string;
+  severity?: 'normal' | 'warn' | 'critical';
+}
+
+export interface ObservationEntry {
+  id: number;
+  time: string;
+  text: string;
+  stance: NoteStance;
+  revised?: boolean;
+}
+
+export interface PhoneMessage {
+  id: string;
+  sender: 'Lena' | 'Jude' | 'J. Graham-Magill (Auto)' | 'Veridian Facilities';
+  time: string;
+  text: string;
+  unread?: boolean;
+}
+
+export interface UserSettings {
+  volume: number;       // 0..1
+  muted: boolean;
+  sensitivity: number;  // 0.3..1.8
+  quality: 'high' | 'low';
 }
 
 export interface PredictedPulse {
