@@ -98,6 +98,23 @@ export class GameState {
   inactivityDisplayVisible = false;
   handsPulledBack = false;
 
+  // Autonomous trial & colony state (Phase C & D)
+  certificationPct = 42.0; // carried over from earlier calibration cycles
+  colonyComplianceScore = 61.4;
+  colonyIntegrity = 100.0;
+  rewardSignalActive = false;
+  operatorWarningVisible = false;
+  operatorWarningExpanded = false;
+  operatorWarningMinimized = false;
+  autonomousPulseTickSec = 0;
+  lastPulseVisualAt = -10;
+
+  // Crisis escalation (Phase D)
+  crisisElapsedSec = 0;
+  containmentStress = 0; // 0..100; reaching 100 while the operator waits -> breakout
+  crisisWarningLevel = 0; // 0, 1, 2
+  softwareShutdownMsg: string | null = null;
+
   // Logs, notes, phone messages
   logs: LogEntry[] = [];
   private nextLogId = 1;
