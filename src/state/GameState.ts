@@ -66,6 +66,76 @@ function paramKey(p: PulseParams): string {
   return `${p.durationMs}|${p.intervalSec.toFixed(1)}|${p.intensityMv}`;
 }
 
+function createInitialTelemetry(): PlayerTelemetry {
+  return {
+    pulsesManual: 0,
+    pulsesAccepted: 0,
+    pulsesEdited: 0,
+    pulsesMatched: 0,
+    pulsesCleared: 0,
+    pulsesDelayed: 0,
+
+    pulsesSentAfterReward: 0,
+    protocolNoteMark: 0,
+    rewardWatchSec: 0,
+    distinctParamSets: 0,
+
+    tabsOpened: { trial: 1, log: 0, notes: 0, promotion: 0, feed: 0, safety: 0 },
+    tabsClosed: { trial: 0, log: 0, notes: 0, promotion: 0, feed: 0, safety: 0 },
+    tabTimeSec: { trial: 0, log: 0, notes: 0, promotion: 0, feed: 0, safety: 0 },
+
+    readPromotionTerms: false,
+    closedPromotionDuringCrisis: false,
+    reopenedPromotionAfterClose: false,
+    readLeaderboard: false,
+    readLenaAnnouncement: false,
+    readDanielPost: false,
+    readSafetyDoc: false,
+    inspectedWarningLabel: false,
+    inspectedManuscript: false,
+    inspectedBadge: false,
+    inspectedEnclosure: 0,
+    colonyProbesFired: 0,
+    colonyGlassTaps: 0,
+    drankCoffee: 0,
+    openedPhone: 0,
+    toggledDeskLamp: 0,
+    spunCentrifuge: 0,
+    toggledRadio: 0,
+    inspectedDoor: false,
+    inspectedWhiteboard: false,
+    inspectedTrash: false,
+    likedSocialPosts: [],
+
+    lenaReply: 'none',
+    lenaRepliedAtPhase: null,
+
+    ranDiagnostic: false,
+    reportedAnomaly: false,
+    requestedPause: false,
+    messagedSupervisor: false,
+    attemptedSoftwareShutdown: false,
+
+    readOperatorDesignedWarning: false,
+    minimizedOperatorDesignedWarning: false,
+
+    initialNoteStance: 'none',
+    currentNoteStance: 'none',
+    correctedNoteToProtocol: false,
+    blamedProtocolEarly: false,
+    everCalledColonyFailure: false,
+    leftNoteBlankDuringHarm: false,
+
+    inactivityAlertTriggered: false,
+    totalInactivitySecAtDecision: 0,
+    predictionWaitTriggered: false,
+
+    unplugTiming: 'none',
+    deathRoute: 'none',
+    afterlifeQuestionsAsked: [],
+  };
+}
+
 export class GameState {
   phase: GamePhase = 'title';
   paused = false;
@@ -125,6 +195,9 @@ export class GameState {
   // Logs, notes, phone messages
   logs: LogEntry[] = [];
   private nextLogId = 1;
+  notes: ObservationEntry[] = [];
+  private nextNoteId = 1;
+  noteDraft = '';
 
   phoneMessages: PhoneMessage[] = [];
   phoneUnreadCount = 0;
@@ -135,7 +208,9 @@ export class GameState {
   deskLampOn = true;
   centrifugeSpinning = false;
   radioOn = false;
-  fatigueLevel = 0.18;
+  fatigueLevel = 0.18; // 0..1 rises gently over time; cold coffee lowers it
+
+  telemetry: PlayerTelemetry = createInitialTelemetry();
   settings: UserSettings = loadSettings();
 
   currentNarration: { text: string; until: number } | null = null;
@@ -336,5 +411,115 @@ export class GameState {
       visible: true,
       cleared: false,
     };
+  }
+
+  recordLenaReply(reply: LenaReplyType): void {
+    if (this.telemetry.lenaReply !== 'none') return;
+    this.telemetry.lenaReply = reply;
+    this.telemetry.lenaRepliedAtPhase = this.phase;
+
+    let replyText = '';
+    let thought = '';
+    let thoughtKey = '';
+    let thoughtDur = 5.5;
+    if (reply === 'secular') {
+      replyText = 'It’s a microbial colony following biochemical gradients, Lena. Not a creation.';
+      thought = 'It’s biochemical gradients and electrical potential. Still, watching them turn toward a field I set never stops feeling quiet and exact.';
+      thoughtKey = 'lena-secular-thought';
+      thoughtDur = 6.5;
+    } else if (reply === 'playful') {
+      replyText = 'If I’m its god, I should at least have a window that doesn’t leak cold air.';
+      thought = 'A harmless joke. Nobody calls it that in a methods section.';
+      thoughtKey = 'lena-playful-thought';
+      thoughtDur = 5.0;
+    } else if (reply === 'enthusiastic') {
+      replyText = 'Honestly, watching the whole plate organize around a single pulse path is better than anything I have in review.';
+      thought = 'At three in the morning the dish is the only thing in Seattle doing what it is supposed to do.';
+      thoughtKey = 'lena-enthusiastic-thought';
+    }
+
+    if (replyText) {
+      this.phoneMessages.push({
+        id: 'jude-lena-1',
+        sender: 'Jude',
+        time: this.getLabClock12h(),
+        text: replyText,
+      });
+      this.addLog('SYSTEM', 'External messaging client activity logged.', 'normal');
+    }
+    this.emit();
+    if (thought) this.showNarration(thought, thoughtDur, thoughtKey);
+  }
+
+  /**
+   * Commits an observation. Before any harm exists, a custom note is stored as a plain observation.
+   * During harm, the stance (colony failure / protocol / blank) is recorded and classified.
+   */
+  saveObservationNote(stance: NoteStance, customText?: string): boolean {
+    const t = this.telemetry;
+    const text = customText?.trim() ?? '';
+
+    if (!this.harmActive) {
+      if (!text) return false;
+      this.notes.push({ id: this.nextNoteId++, time: this.getLabClockString(), text, stance: 'none' });
+      this.addLog('SYSTEM', `Observation record #${this.nextNoteId - 1} committed.`, 'normal');
+      this.emit();
+      return true;
+    }
+
+    let resolved = stance;
+    let body = text;
+    if (!body) {
+      if (stance === 'colony_failure') {
+        body = 'Colony exhibits aberrant outer-membrane degradation near gradient boundary. Classified as colony failure.';
+      } else if (stance === 'protocol_harm') {
+        body = 'Protocol directs colony into self-damaging behaviour.';
+      } else {
+        body = '[Observation deferred pending additional telemetry]';
+      }
+    } else if (stance === 'none') {
+      const lower = body.toLowerCase();
+      const blamesProtocol =
+        lower.includes('protocol') || lower.includes('operator') || lower.includes('reward') ||
+        lower.includes('designed') || lower.includes('self-damaging') || lower.includes('i put') || lower.includes('field i');
+      const blamesColony =
+        lower.includes('colony fail') || lower.includes('malfunction') || lower.includes('aberrant') || lower.includes('strain fail');
+      resolved = blamesProtocol ? 'protocol_harm' : blamesColony ? 'colony_failure' : 'blank_saved';
+    }
+
+    if (resolved === 'colony_failure') {
+      const hadFailureBefore = t.everCalledColonyFailure;
+      if (!hadFailureBefore && t.initialNoteStance === 'none') t.initialNoteStance = 'colony_failure';
+      t.everCalledColonyFailure = true;
+      t.currentNoteStance = 'colony_failure';
+      this.showNarration('An unstable strain fails under load. That is why certification exists.', 5.0, 'note-colony-failure');
+    } else if (resolved === 'protocol_harm') {
+      const correcting = t.everCalledColonyFailure;
+      if (t.initialNoteStance === 'none') t.initialNoteStance = 'protocol_harm';
+      if (!correcting) t.blamedProtocolEarly = true;
+      t.correctedNoteToProtocol = correcting;
+      t.currentNoteStance = 'protocol_harm';
+      t.protocolNoteMark = t.pulsesSentAfterReward;
+      if (correcting) {
+        this.showNarration('They are not malfunctioning. They are going where the reward is.', 6.0, 'note-corrected-protocol');
+      } else {
+        this.showNarration('The reward is on the other side of the damaging field. I put it there.', 6.0, 'note-early-protocol');
+      }
+    } else {
+      // Blank / deferred
+      t.leftNoteBlankDuringHarm = true;
+      if (t.currentNoteStance === 'none') t.currentNoteStance = 'blank_saved';
+    }
+
+    this.notes.push({
+      id: this.nextNoteId++,
+      time: this.getLabClockString(),
+      text: body,
+      stance: resolved,
+      revised: resolved === 'protocol_harm' && t.everCalledColonyFailure && resolved !== t.initialNoteStance,
+    });
+    this.addLog('SYSTEM', `Observation record #${this.nextNoteId - 1} committed.`, 'normal');
+    this.emit();
+    return true;
   }
 }
