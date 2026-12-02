@@ -380,6 +380,125 @@ export class AudioEngine {
     this.silenced = true;
   }
 
+  /**
+   * Colony breakout: glass fracture followed by brief sharp physical impact, then dead silence.
+   */
+  playBreakoutSequence(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    // Glass stress crack at t=0.12s
+    const crackBuf = this.createNoiseBuffer(0.12, false);
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = crackBuf;
+    const crackFilter = this.ctx.createBiquadFilter();
+    crackFilter.type = 'highpass';
+    crackFilter.frequency.value = 2600;
+    const crackGain = this.ctx.createGain();
+    crackGain.gain.setValueAtTime(0.001, now + 0.12);
+    crackGain.gain.linearRampToValueAtTime(0.24, now + 0.135);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    crack.connect(crackFilter);
+    crackFilter.connect(crackGain);
+    crackGain.connect(this.masterGain);
+    crack.start(now + 0.12);
+    crack.stop(now + 0.26);
+
+    // Enclosure burst at t=0.45s
+    const shatterBuf = this.createNoiseBuffer(0.22, false);
+    const shatter = this.ctx.createBufferSource();
+    shatter.buffer = shatterBuf;
+    const shatterBP = this.ctx.createBiquadFilter();
+    shatterBP.type = 'bandpass';
+    shatterBP.frequency.value = 1900;
+    shatterBP.Q.value = 0.8;
+    const shatterGain = this.ctx.createGain();
+    shatterGain.gain.setValueAtTime(0.001, now + 0.45);
+    shatterGain.gain.linearRampToValueAtTime(0.32, now + 0.465);
+    shatterGain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+    shatter.connect(shatterBP);
+    shatterBP.connect(shatterGain);
+    shatterGain.connect(this.masterGain);
+    shatter.start(now + 0.45);
+    shatter.stop(now + 0.7);
+
+    // Sharp physical impact at t=0.82s followed by instant silence
+    const thudOsc = this.ctx.createOscillator();
+    const thudGain = this.ctx.createGain();
+    thudOsc.type = 'sine';
+    thudOsc.frequency.setValueAtTime(145, now + 0.82);
+    thudOsc.frequency.exponentialRampToValueAtTime(36, now + 0.94);
+    thudGain.gain.setValueAtTime(0.38, now + 0.82);
+    thudGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.96);
+    thudOsc.connect(thudGain);
+    thudGain.connect(this.masterGain);
+    thudOsc.start(now + 0.82);
+    thudOsc.stop(now + 0.97);
+
+    // Hard cut to total silence at t=0.98s
+    if (this.ambientGain) {
+      this.ambientGain.gain.setValueAtTime(0, now + 0.96);
+    }
+    this.silenced = true;
+  }
+
+  enterSilence(): void {
+    this.silenced = true;
+    if (this.ctx && this.ambientGain) {
+      this.ambientGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
+    }
+  }
+
+  setCentrifugeSpinning(on: boolean): void {
+    if (!this.ctx || !this.centrifugeGain || !this.centrifugeOsc || this.silenced) return;
+    const now = this.ctx.currentTime;
+    this.centrifugeGain.gain.setTargetAtTime(on ? 0.045 : 0, now, 0.35);
+    this.centrifugeOsc.frequency.setTargetAtTime(on ? 235 : 130, now, 0.45);
+  }
+
+  setRadioOn(on: boolean): void {
+    if (!this.ctx || !this.radioGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    this.radioGain.gain.setTargetAtTime(on ? 0.024 : 0, now, 0.2);
+  }
+
+  playLampSwitch(): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.02);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.026);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.03);
+  }
+
+  playFluorescentFlicker(): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(120, now);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 380;
+    bp.Q.value = 4;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.022, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.11);
+    osc.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
   resetForRestart(): void {
     this.stopAfterlifeDrone();
     this.silenced = false;
