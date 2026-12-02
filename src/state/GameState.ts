@@ -233,6 +233,107 @@ export class GameState {
     for (const fn of this.listeners) fn();
   }
 
+  reset(toTitle: boolean): void {
+    this.phase = toTitle ? 'title' : 'calibration';
+    this.paused = false;
+    this.focus = 'room';
+
+    this.labMinutesElapsed = 0;
+    this.sessionElapsedSec = 0;
+
+    this.openTabs = ['trial', 'promotion', 'notes', 'log', 'feed', 'safety'];
+    this.activeTab = 'trial';
+
+    this.currentParams = { ...DEFAULT_PARAMS };
+    this.pulseHistory = [];
+    this.nextPulseId = 1;
+
+    this.calibrationPulsesDone = 0;
+    this.distinctParamKeys = new Set<string>();
+    this.calibrationNotice = null;
+
+    this.predictionStep = 0;
+    this.predictedPulse = null;
+    this.predictionWaitingForIntent = false;
+    this.inactivityTimerSec = 0;
+    this.inactivityDisplayVisible = false;
+    this.handsPulledBack = false;
+
+    this.certificationPct = 42.0;
+    this.colonyComplianceScore = 61.4;
+    this.colonyIntegrity = 100.0;
+    this.rewardSignalActive = false;
+    this.operatorWarningVisible = false;
+    this.operatorWarningExpanded = false;
+    this.operatorWarningMinimized = false;
+    this.autonomousPulseTickSec = 0;
+    this.lastPulseVisualAt = -10;
+    this.pulseCooldownSec = 0;
+    this.finalPulseArmed = false;
+    this.finalPulseCharge = 0;
+    this.trialBeatsPlayed.clear();
+    this.coffeeSipsLeft = 1;
+
+    this.crisisElapsedSec = 0;
+    this.containmentStress = 0;
+    this.crisisWarningLevel = 0;
+    this.softwareShutdownMsg = null;
+
+    this.diagnosticRunning = false;
+    this.diagnosticResult = null;
+    this.anomalyReportResult = null;
+    this.pauseRequestResult = null;
+    this.supervisorReplyResult = null;
+
+    this.logs = [];
+    this.nextLogId = 1;
+    this.notes = [
+      {
+        id: 1,
+        time: '02:48',
+        text: 'Baseline culture C-44 stabilized across electrode grid A1–D4. Ready for overnight certification calibration.',
+        stance: 'none',
+      },
+    ];
+    this.nextNoteId = 2;
+    this.noteDraft = '';
+
+    this.phoneMessages = [
+      {
+        id: 'lena-1',
+        sender: 'Lena',
+        time: '3:11 AM',
+        text: 'Still in 4B? Saw the lights from the bus stop. How’s your creation doing tonight?',
+        unread: true,
+      },
+      {
+        id: 'boss-1',
+        sender: 'J. Graham-Magill (Auto)',
+        time: '12:04 AM',
+        text: 'Reminder: Lab 4B C-44 certification closes strictly at 06:00 AM. Let the autonomous protocol run cleanly.',
+        unread: false,
+      },
+    ];
+    this.phoneUnreadCount = 1;
+    this.phoneVibrateUntil = 0;
+    this.phoneApp = 'messages';
+
+    this.deskLampOn = true;
+    this.centrifugeSpinning = false;
+    this.radioOn = false;
+    this.fatigueLevel = 0.18;
+
+    this.telemetry = createInitialTelemetry();
+    this.currentNarration = null;
+    this.narrationLock.clear();
+
+    this.addLog('AUTH', 'Session initialized — Operator J. Mercer (#409) · Lab 4B Seattle.', 'normal');
+    this.addLog('SYSTEM', 'Colony enclosure C-44 thermal lock nominal (31.4°C). Electrodes armed.', 'normal');
+    this.addLog('SYSTEM', 'Certification window closes 06:00 AM. Manual intervention voids certification.', 'normal');
+
+    this.emit();
+  }
+
   getLabClockString(): string {
     const totalMin = 3 * 60 + 12 + Math.floor(this.labMinutesElapsed);
     const hh = Math.floor(totalMin / 60) % 24;
