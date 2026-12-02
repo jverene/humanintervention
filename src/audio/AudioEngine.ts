@@ -199,6 +199,92 @@ export class AudioEngine {
     this.humGain?.gain.setTargetAtTime(hum, now, 0.25);
   }
 
+  playKeyClick(isEnter = false): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(isEnter ? 190 : 320 + Math.random() * 60, now);
+    osc.frequency.exponentialRampToValueAtTime(isEnter ? 68 : 110, now + (isEnter ? 0.048 : 0.025));
+
+    gain.gain.setValueAtTime(isEnter ? 0.16 : 0.065, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + (isEnter ? 0.055 : 0.03));
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.065);
+  }
+
+  playUiTick(soft = true): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(soft ? 740 : 980, now);
+    osc.frequency.exponentialRampToValueAtTime(soft ? 520 : 640, now + 0.035);
+    gain.gain.setValueAtTime(soft ? 0.04 : 0.065, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.045);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  playChime(kind: 'prediction' | 'alert' | 'nominal'): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    const freqs =
+      kind === 'prediction'
+        ? [528, 660]
+        : kind === 'alert'
+          ? [440, 392]
+          : [587, 784];
+
+    freqs.forEach((f, idx) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = 'sine';
+      const t0 = now + idx * 0.11;
+      osc.frequency.setValueAtTime(f, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(kind === 'alert' ? 0.065 : 0.045, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.28);
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(t0);
+      osc.stop(t0 + 0.3);
+    });
+  }
+
+  playPhoneVibrate(): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    [0, 0.24].forEach((offset) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(92, now + offset);
+      const lp = this.ctx!.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 240;
+
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.linearRampToValueAtTime(0.07, now + offset + 0.02);
+      gain.gain.linearRampToValueAtTime(0.055, now + offset + 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + offset + 0.17);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.19);
+    });
+  }
+
   resetForRestart(): void {
     this.stopAfterlifeDrone();
     this.silenced = false;
