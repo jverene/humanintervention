@@ -3,6 +3,16 @@ import { GamePhase } from '../types';
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private ambientGain: GainNode | null = null;
+  private hvacGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+  private humGain: GainNode | null = null;
+  private humOsc: OscillatorNode | null = null;
+  private humOsc2: OscillatorNode | null = null;
+  private centrifugeGain: GainNode | null = null;
+  private centrifugeOsc: OscillatorNode | null = null;
+  private radioGain: GainNode | null = null;
+  private noiseNodes: AudioBufferSourceNode[] = [];
 
   private volume = 0.75;
   private muted = false;
@@ -28,5 +38,112 @@ export class AudioEngine {
       void this.ctx.resume();
     }
     this.started = true;
+  }
+
+  private createNoiseBuffer(seconds = 4, brown = false): AudioBuffer {
+    const ctx = this.ctx!;
+    const length = Math.floor(ctx.sampleRate * seconds);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      if (brown) {
+        last = (last + 0.025 * white) / 1.025;
+        data[i] = last * 3.1;
+      } else {
+        data[i] = white;
+      }
+    }
+    return buffer;
+  }
+
+  private setupAmbience(): void {
+    if (!this.ctx || !this.ambientGain) return;
+
+    // 1. Ventilation / HVAC low filtered brown noise
+    const hvacSrc = this.ctx.createBufferSource();
+    hvacSrc.buffer = this.createNoiseBuffer(5, true);
+    hvacSrc.loop = true;
+    const hvacFilter = this.ctx.createBiquadFilter();
+    hvacFilter.type = 'lowpass';
+    hvacFilter.frequency.value = 185;
+    this.hvacGain = this.ctx.createGain();
+    this.hvacGain.gain.value = 0.14;
+    hvacSrc.connect(hvacFilter);
+    hvacFilter.connect(this.hvacGain);
+    this.hvacGain.connect(this.ambientGain);
+    hvacSrc.start();
+    this.noiseNodes.push(hvacSrc);
+
+    // 2. Rain against dark lab glass (bandpassed soft pink-ish hiss)
+    const rainSrc = this.ctx.createBufferSource();
+    rainSrc.buffer = this.createNoiseBuffer(4, false);
+    rainSrc.loop = true;
+    const rainFilter = this.ctx.createBiquadFilter();
+    rainFilter.type = 'bandpass';
+    rainFilter.frequency.value = 1450;
+    rainFilter.Q.value = 0.9;
+    const rainLP = this.ctx.createBiquadFilter();
+    rainLP.type = 'lowpass';
+    rainLP.frequency.value = 2600;
+    this.rainGain = this.ctx.createGain();
+    this.rainGain.gain.value = 0.028;
+    rainSrc.connect(rainFilter);
+    rainFilter.connect(rainLP);
+    rainLP.connect(this.rainGain);
+    this.rainGain.connect(this.ambientGain);
+    rainSrc.start();
+    this.noiseNodes.push(rainSrc);
+
+    // 3. 60Hz & 120Hz electrical bench / power supply hum
+    this.humGain = this.ctx.createGain();
+    this.humGain.gain.value = 0.022;
+    this.humGain.connect(this.ambientGain);
+
+    this.humOsc = this.ctx.createOscillator();
+    this.humOsc.type = 'sine';
+    this.humOsc.frequency.value = 60;
+    this.humOsc.connect(this.humGain);
+    this.humOsc.start();
+
+    this.humOsc2 = this.ctx.createOscillator();
+    this.humOsc2.type = 'triangle';
+    this.humOsc2.frequency.value = 120;
+    const subGain = this.ctx.createGain();
+    subGain.gain.value = 0.25;
+    this.humOsc2.connect(subGain);
+    subGain.connect(this.humGain);
+    this.humOsc2.start();
+
+    // 4. Mini bench centrifuge rotor hum (toggled by player)
+    this.centrifugeGain = this.ctx.createGain();
+    this.centrifugeGain.gain.value = 0;
+    this.centrifugeGain.connect(this.ambientGain);
+    this.centrifugeOsc = this.ctx.createOscillator();
+    this.centrifugeOsc.type = 'triangle';
+    this.centrifugeOsc.frequency.value = 168;
+    const cfFilter = this.ctx.createBiquadFilter();
+    cfFilter.type = 'lowpass';
+    cfFilter.frequency.value = 420;
+    this.centrifugeOsc.connect(cfFilter);
+    cfFilter.connect(this.centrifugeGain);
+    this.centrifugeOsc.start();
+
+    // 5. Quiet late-night Seattle weather radio static bed (toggled by player)
+    const radioSrc = this.ctx.createBufferSource();
+    radioSrc.buffer = this.createNoiseBuffer(4, false);
+    radioSrc.loop = true;
+    const radioBP = this.ctx.createBiquadFilter();
+    radioBP.type = 'bandpass';
+    radioBP.frequency.value = 1150;
+    radioBP.Q.value = 2.6;
+    this.radioGain = this.ctx.createGain();
+    this.radioGain.gain.value = 0;
+    radioSrc.connect(radioBP);
+    radioBP.connect(this.radioGain);
+    this.radioGain.connect(this.ambientGain);
+    radioSrc.start();
+    this.noiseNodes.push(radioSrc);
   }
 }
