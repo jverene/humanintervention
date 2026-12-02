@@ -115,6 +115,13 @@ export class GameState {
   crisisWarningLevel = 0; // 0, 1, 2
   softwareShutdownMsg: string | null = null;
 
+  // Diagnostic / report / pause results
+  diagnosticRunning = false;
+  diagnosticResult: string | null = null;
+  anomalyReportResult: string | null = null;
+  pauseRequestResult: string | null = null;
+  supervisorReplyResult: string | null = null;
+
   // Logs, notes, phone messages
   logs: LogEntry[] = [];
   private nextLogId = 1;
@@ -123,6 +130,12 @@ export class GameState {
   phoneUnreadCount = 0;
   phoneVibrateUntil = 0;
   phoneApp: PhoneAppId = 'messages';
+
+  // Interactive 360° room props & 3:12 AM fatigue state
+  deskLampOn = true;
+  centrifugeSpinning = false;
+  radioOn = false;
+  fatigueLevel = 0.18;
   settings: UserSettings = loadSettings();
 
   currentNarration: { text: string; until: number } | null = null;
