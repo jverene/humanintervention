@@ -44,6 +44,12 @@ export class GameState {
   pulseHistory: PulseRecord[] = [];
   nextPulseId = 1;
 
+  // Calibration
+  calibrationPulsesDone = 0;
+  readonly calibrationTarget = 3;
+  distinctParamKeys = new Set<string>();
+  calibrationNotice: string | null = null;
+
   // Logs, notes, phone messages
   logs: LogEntry[] = [];
   private nextLogId = 1;
@@ -95,5 +101,24 @@ export class GameState {
     }
     this.currentNarration = { text, until: this.sessionElapsedSec + durationSec };
     this.emit();
+  }
+
+  /** Calibration samples a range: the second pulse must use a different parameter set than the first. */
+  calibrationCheck(): { ok: boolean; notice: string | null } {
+    if (this.phase !== 'calibration') return { ok: false, notice: null };
+    if (this.calibrationPulsesDone === 1 && this.distinctParamKeys.has(paramKey(this.currentParams))) {
+      return {
+        ok: false,
+        notice: 'DUPLICATE PARAMETER SET. CALIBRATION SAMPLES THE RANGE — ADJUST AT LEAST ONE PARAMETER FOR PULSE 2.',
+      };
+    }
+    return { ok: true, notice: null };
+  }
+
+  registerCalibrationPulse(): void {
+    this.calibrationPulsesDone += 1;
+    this.distinctParamKeys.add(paramKey(this.currentParams));
+    this.telemetry.distinctParamSets = this.distinctParamKeys.size;
+    this.calibrationNotice = null;
   }
 }
