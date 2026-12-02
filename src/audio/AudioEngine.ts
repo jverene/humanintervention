@@ -260,6 +260,34 @@ export class AudioEngine {
     });
   }
 
+  playPulseDischarge(intensityMv: number, durationMs: number): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    const dur = Math.min(0.65, Math.max(0.14, durationMs / 1000));
+    const norm = Math.min(1, Math.max(0, (intensityMv - 40) / 100));
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(115 + norm * 95, now);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 340 + norm * 380;
+    filter.Q.value = 3.2;
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.055 + norm * 0.04, now + 0.02);
+    gain.gain.setValueAtTime(0.045 + norm * 0.03, now + dur * 0.75);
+    gain.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + dur + 0.03);
+  }
+
   playPhoneVibrate(): void {
     if (!this.ctx || !this.masterGain || this.silenced) return;
     const now = this.ctx.currentTime;
@@ -283,6 +311,73 @@ export class AudioEngine {
       osc.start(now + offset);
       osc.stop(now + offset + 0.19);
     });
+  }
+
+  playCoffeeSip(): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    // Ceramic set-down tap
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, now + 0.35);
+    osc.frequency.exponentialRampToValueAtTime(175, now + 0.42);
+    gain.gain.setValueAtTime(0.001, now + 0.35);
+    gain.gain.linearRampToValueAtTime(0.08, now + 0.356);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.44);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now + 0.35);
+    osc.stop(now + 0.46);
+  }
+
+  /**
+   * Unplug death: a small, mundane sound no louder than a stapler closing.
+   * No dramatic boom, no horror sting.
+   */
+  playUnplugStaplerSnap(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    // Immediate cut of ambient lab audio
+    if (this.ambientGain) {
+      this.ambientGain.gain.cancelScheduledValues(now);
+      this.ambientGain.gain.setValueAtTime(0, now);
+    }
+
+    // Crisp tiny mechanical snap (stapler closing)
+    const buffer = this.createNoiseBuffer(0.04, false);
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.value = 1850;
+    hp.Q.value = 2.4;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.032);
+
+    noise.connect(hp);
+    hp.connect(gain);
+    gain.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.038);
+
+    const clickOsc = this.ctx.createOscillator();
+    const clickGain = this.ctx.createGain();
+    clickOsc.type = 'square';
+    clickOsc.frequency.setValueAtTime(520, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(140, now + 0.018);
+    clickGain.gain.setValueAtTime(0.085, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.022);
+    clickOsc.connect(clickGain);
+    clickGain.connect(this.masterGain);
+    clickOsc.start(now);
+    clickOsc.stop(now + 0.026);
+
+    this.silenced = true;
   }
 
   resetForRestart(): void {
