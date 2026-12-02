@@ -522,4 +522,13 @@ export class GameState {
     this.emit();
     return true;
   }
+
+  triggerDeath(route: DeathRoute, timing: 'early_calibration' | 'early_prediction' | 'mid_trial' | 'crisis'): void {
+    this.telemetry.deathRoute = route;
+    this.telemetry.unplugTiming = timing;
+    this.paused = false;
+    this.focus = 'room';
+    this.phase = route === 'unplug_early' || route === 'unplug_late' ? 'death_unplug' : 'death_breakout';
+    this.emit();
+  }
 }
