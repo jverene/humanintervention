@@ -92,6 +92,7 @@ export class LabScene {
   readonly camera: THREE.PerspectiveCamera;
 
   private labRoot = new THREE.Group();
+  private afterlifeRoot = new THREE.Group();
   private interactMeshes: THREE.Object3D[] = [];
   private raycaster = new THREE.Raycaster();
 
@@ -1689,6 +1690,26 @@ export class LabScene {
     this.labRoot.add(this.rightHandGroup);
   }
 
+  private buildAfterlifeVoid(): void {
+    const faintKey = new THREE.DirectionalLight(0xc2ccd6, 0.42);
+    faintKey.position.set(0, 1.5, 0.8);
+    this.afterlifeRoot.add(faintKey);
+
+    const faintFill = new THREE.AmbientLight(0x404852, 0.22);
+    this.afterlifeRoot.add(faintFill);
+
+    const lHand = this.createHandMesh(0x8c7b70, 0x16181c, false);
+    const rHand = this.createHandMesh(0x8c7b70, 0x16181c, true);
+    lHand.position.set(-0.11, 0.94, 0.34);
+    lHand.rotation.set(0.28, 0.18, 2.85);
+    rHand.position.set(0.11, 0.94, 0.34);
+    rHand.rotation.set(0.28, -0.18, -2.85);
+
+    this.afterlifeHands.add(lHand);
+    this.afterlifeHands.add(rHand);
+    this.afterlifeRoot.add(this.afterlifeHands);
+  }
+
   triggerCoffeeSipAnim(): void {
     this.mugSipAnim = 1.0;
   }
@@ -1747,6 +1768,29 @@ export class LabScene {
     this.colonySurgeGroup.visible = true;
     this.crackOverlayMesh.visible = true;
     for (const s of this.glassShards) s.visible = true;
+  }
+
+  enterAfterlife(): void {
+    this.deathPhaseActive = 'none';
+    this.reachActive = false;
+    this.labRoot.visible = false;
+    this.afterlifeRoot.visible = true;
+    this.scene.background = new THREE.Color(0x000000);
+    this.scene.fog = null;
+
+    this.camPos.copy(BASE_POS);
+    this.targetPos.copy(BASE_POS);
+    this.camera.position.copy(this.camPos);
+    // Eyes level: the answer will come from every side, so the player starts facing forward
+    this.yaw = 0;
+    this.pitch = -0.04;
+    this.desiredYaw = 0;
+    this.desiredPitch = -0.04;
+    this.yawVel = 0;
+    this.headRoll = 0;
+    this.focusYaw = null;
+    this.focusPitch = null;
+    this.afterlifeScene.enter();
   }
 
   private poseHand(hand: THREE.Group, rest: THREE.Vector3, pull: number, k: number): void {
