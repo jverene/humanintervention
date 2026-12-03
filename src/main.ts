@@ -691,6 +691,78 @@ class HumanInterventionGame {
     s.emit();
   }
 
+  private handleRunDiagnostic(): void {
+    const s = this.state;
+    if (s.diagnosticRunning) return;
+    s.diagnosticRunning = true;
+    s.telemetry.ranDiagnostic = true;
+    s.addLog('SYSTEM', 'Initiated full workstation & predictive model diagnostic.', 'normal');
+    s.emit();
+
+    this.scheduleBeat(1.6, () => {
+      s.diagnosticRunning = false;
+      s.diagnosticResult =
+        'ALL SUBSYSTEMS NOMINAL · ELECTRODE IMPEDANCE WITHIN 0.4% · PREDICTIVE MODEL LATENCY 11ms · ZERO ANOMALIES DETECTED.';
+      s.addLog('SYSTEM', 'Diagnostic complete: ALL SUBSYSTEMS NOMINAL.', 'normal');
+      this.audio.playChime('nominal');
+      s.showNarration('Everything reports nominal. No hardware fault, no software error.', 4.8, 'diag-nominal');
+      s.emit();
+    });
+  }
+
+  private handleReportAnomaly(): void {
+    const s = this.state;
+    s.telemetry.reportedAnomaly = true;
+    s.anomalyReportResult =
+      'TICKET #4418 LOGGED (AUTOMATED ACKNOWLEDGMENT). Review deferred until active certification window closes at 06:00 AM. Please maintain autonomous compliance.';
+    s.addLog('REPORT', 'Anomaly Ticket #4418 filed — review deferred pending certification cycle.', 'warn');
+    s.showNarration(
+      'Automated deferral until after six. Nobody reads a ticket before the numbers come in.',
+      5.2,
+      'report-deferred',
+    );
+    s.emit();
+  }
+
+  private handleRequestPause(): void {
+    const s = this.state;
+    s.telemetry.requestedPause = true;
+    s.pauseRequestResult =
+      'PAUSE REQUEST ACKNOWLEDGED — SECTION 4.2 ADVISORY: Suspending an active trial voids certification eligibility, forfeits pending $30,000 adjustment, and triggers May 31 contract non-renewal review by Dr. J. Graham-Magill. Autonomous run remains active.';
+    s.addLog('REPORT', 'Operator requested trial pause — Section 4.2 renewal advisory issued.', 'warn');
+    s.showNarration('They do not say no. They just remind me what May costs.', 5.5, 'pause-advisory');
+    s.emit();
+  }
+
+  private handleMessageSupervisor(): void {
+    const s = this.state;
+    s.telemetry.messagedSupervisor = true;
+    s.supervisorReplyResult =
+      'AUTO-REPLY (Dr. J. Graham-Magill): Out of office until 07:30 AM. Per Veridian protocol, do not manually interrupt autonomous trials unless a Class-4 physical breach is logged.';
+    s.addLog('REPORT', 'Concern transmitted to Dr. J. Graham-Magill — automated out-of-office reply received.', 'normal');
+    s.pushPhoneMessage(
+      'J. Graham-Magill (Auto)',
+      'Out of office until 07:30 AM. Maintain autonomous compliance on C-44 unless Class-4 containment breach occurs.',
+    );
+    this.audio.playPhoneVibrate();
+    s.emit();
+  }
+
+  private handleAttemptSoftwareShutdown(): void {
+    const s = this.state;
+    s.telemetry.attemptedSoftwareShutdown = true;
+    s.softwareShutdownMsg =
+      'SOFTWARE OVERRIDE LOCKED DURING ACTIVE CERTIFICATION FINALIZATION. EMERGENCY PHYSICAL DISCONNECT AVAILABLE AT BENCH POWER UNIT (LOWER-RIGHT BAY).';
+    s.addLog('ALERT', 'Orderly software shutdown denied — certification lock active. Physical disconnect required.', 'warn');
+    this.audio.playChime('alert');
+    s.showNarration(
+      'Software shutdown is locked out. If I want to stop it, I have to step back and pull the power supply beneath the far bench myself.',
+      6.8,
+      'software-shutdown-locked',
+    );
+    s.emit();
+  }
+
   private updateControlHint(text: string): void {
     if (!text) {
       this.controlHint.classList.add('hidden');
