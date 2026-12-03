@@ -135,4 +135,337 @@ export class LabScene {
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
+
+  private buildRoomAnd360Architecture(): void {
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x3b4149, roughness: 0.92, metalness: 0.02 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1d2127, roughness: 0.65, metalness: 0.25 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x525962, roughness: 0.45, metalness: 0.55 });
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: this.createTileFloorTexture(),
+      roughness: 0.72,
+      metalness: 0.08,
+    });
+    const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.95 });
+
+    // Lab floor + extending into the rear hallway
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 8.2), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, 0, 1.8);
+    floor.receiveShadow = true;
+    this.labRoot.add(floor);
+
+    // Acoustic ceiling + hallway ceiling
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 8.2), ceilingMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, 2.75, 1.8);
+    this.labRoot.add(ceiling);
+
+    // Subtle ceiling acoustic grid bars & HVAC vent grille
+    for (const zBar of [-1.0, 0.2, 1.4]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.015, 0.025), trimMat);
+      bar.position.set(0, 2.74, zBar);
+      this.labRoot.add(bar);
+    }
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.02, 0.46), steelMat);
+    vent.position.set(-0.95, 2.735, 0.6);
+    this.labRoot.add(vent);
+
+    // Overhead fluorescent troffer fixture
+    const trofferFrame = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.04, 0.36), steelMat);
+    trofferFrame.position.set(0.05, 2.73, -0.1);
+    this.labRoot.add(trofferFrame);
+
+    this.ceilingTrofferMat = new THREE.MeshBasicMaterial({ color: 0xcbd7e2 });
+    const trofferPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.28), this.ceilingTrofferMat);
+    trofferPanel.rotation.x = Math.PI / 2;
+    trofferPanel.position.set(0.05, 2.709, -0.1);
+    this.labRoot.add(trofferPanel);
+
+    // Front wall (behind workstation, z = -1.65)
+    const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.8), wallMat);
+    frontWall.position.set(0, 1.4, -1.65);
+    frontWall.receiveShadow = true;
+    this.labRoot.add(frontWall);
+
+    // Baseboard molding along walls
+    const frontBase = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.1, 0.03), trimMat);
+    frontBase.position.set(0, 0.05, -1.635);
+    this.labRoot.add(frontBase);
+
+    // Left wall (x = -1.95)
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.8), wallMat);
+    leftWall.rotation.y = Math.PI / 2;
+    leftWall.position.set(-1.95, 1.4, 0.4);
+    leftWall.receiveShadow = true;
+    this.labRoot.add(leftWall);
+
+    // Conduit pipes running horizontally along left wall (less boxy, real lab feel)
+    for (const py of [2.42, 2.52]) {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 4.1, 10), steelMat);
+      pipe.rotation.x = Math.PI / 2;
+      pipe.position.set(-1.92, py, 0.4);
+      this.labRoot.add(pipe);
+    }
+
+    // ── LEFT WALL: Lab Whiteboard (interactive) & Bio-Safety Fume Hood ────────────────
+    this.buildWhiteboardAndFumeHood();
+
+    // ── RIGHT WALL: Wide Seattle Panoramic Lab Window framing the 3D cityscape ────────
+    const rightWallBottom = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, 4.6), wallMat);
+    rightWallBottom.position.set(1.92, 0.44, 0.35);
+    this.labRoot.add(rightWallBottom);
+
+    const rightWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.4, 4.6), wallMat);
+    rightWallTop.position.set(1.92, 2.55, 0.35);
+    this.labRoot.add(rightWallTop);
+
+    const rightWallBack = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5, 0.85), wallMat);
+    rightWallBack.position.set(1.92, 1.62, 2.15);
+    this.labRoot.add(rightWallBack);
+
+    // Translucent rainy window glass (lets the real 3D Seattle skyline shine through with depth parallax!)
+    this.rainCanvas = document.createElement('canvas');
+    this.rainCanvas.width = 256;
+    this.rainCanvas.height = 256;
+    this.rainCtx = this.rainCanvas.getContext('2d')!;
+    this.rainTex = new THREE.CanvasTexture(this.rainCanvas);
+    this.rainTex.colorSpace = THREE.SRGBColorSpace;
+    this.redrawRainWindow(0.016);
+
+    const windowGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.35, 1.5),
+      new THREE.MeshBasicMaterial({
+        map: this.rainTex,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+      }),
+    );
+    windowGlass.rotation.y = -Math.PI / 2;
+    windowGlass.position.set(1.86, 1.62, 0.04);
+    this.labRoot.add(windowGlass);
+
+    // Window aluminum mullions & deep sill
+    for (const zOff of [-1.62, -0.52, 0.58, 1.7]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.54, 0.055), trimMat);
+      post.position.set(1.85, 1.62, zOff);
+      this.labRoot.add(post);
+    }
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 3.45), trimMat);
+    sill.position.set(1.83, 0.88, 0.04);
+    this.labRoot.add(sill);
+
+    // ── REAR WALL (z = 2.35): Ajar Lab Door opening into a dim flickering 3D Hallway ─
+    const rearWallLeft = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.8, 0.14), wallMat);
+    rearWallLeft.position.set(-1.38, 1.4, 2.35);
+    this.labRoot.add(rearWallLeft);
+
+    const rearWallRight = new THREE.Mesh(new THREE.BoxGeometry(1.88, 2.8, 0.14), wallMat);
+    rearWallRight.position.set(1.04, 1.4, 2.35);
+    this.labRoot.add(rearWallRight);
+
+    const rearWallHeader = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.65, 0.14), wallMat);
+    rearWallHeader.position.set(-0.35, 2.45, 2.35);
+    this.labRoot.add(rearWallHeader);
+
+    // Door frame
+    const frameLeft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.15, 0.18), trimMat);
+    frameLeft.position.set(-0.82, 1.075, 2.35);
+    this.labRoot.add(frameLeft);
+    const frameRight = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.15, 0.18), trimMat);
+    frameRight.position.set(0.12, 1.075, 2.35);
+    this.labRoot.add(frameRight);
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.18), trimMat);
+    frameTop.position.set(-0.35, 2.13, 2.35);
+    this.labRoot.add(frameTop);
+
+    // Heavy institutional door, hinged on the right as you look out and propped wide against the
+    // inside wall so the doorway itself is clear
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-0.79, 0, 2.35);
+    doorPivot.rotation.y = 1.9;
+
+    const doorPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.88, 2.1, 0.045),
+      new THREE.MeshStandardMaterial({ color: 0x343c44, roughness: 0.72, metalness: 0.15 }),
+    );
+    doorPanel.position.set(0.44, 1.05, 0);
+    this.registerInteractable(doorPanel, 'hallway_door', 'click', 'Lab Door — Peek Into the Hallway', 'Click');
+    doorPivot.add(doorPanel);
+
+    // Narrow frosted glass vision window inside door
+    const doorWindow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.18, 0.62),
+      new THREE.MeshBasicMaterial({ color: 0x6f8496, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
+    );
+    doorWindow.position.set(0.68, 1.46, -0.025);
+    doorPivot.add(doorWindow);
+
+    // Brushed chrome lever handle
+    const handlePlate = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.06), steelMat);
+    handlePlate.position.set(0.79, 0.98, 0);
+    doorPivot.add(handlePlate);
+    const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.11, 10), steelMat);
+    lever.rotation.z = Math.PI / 2;
+    lever.position.set(0.75, 0.98, -0.045);
+    doorPivot.add(lever);
+    this.labRoot.add(doorPivot);
+
+    // The open doorway itself is the thing you click to step up and peek out
+    const doorwayHit = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.88, 2.06),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false, side: THREE.DoubleSide }),
+    );
+    doorwayHit.position.set(-0.35, 1.04, 2.35);
+    this.registerInteractable(doorwayHit, 'hallway_door', 'click', 'Open Doorway — Peek Into the Hallway', 'Click');
+    this.labRoot.add(doorwayHit);
+
+    this.buildCorridor();
+
+    // Rear wall placard next to the door ("DIR: J. GRAHAM-MAGILL")
+    const doorSignCanvas = document.createElement('canvas');
+    doorSignCanvas.width = 384;
+    doorSignCanvas.height = 160;
+    const dsCtx = doorSignCanvas.getContext('2d')!;
+    dsCtx.fillStyle = '#242a31';
+    dsCtx.fillRect(0, 0, 384, 160);
+    dsCtx.strokeStyle = '#4e5964';
+    dsCtx.lineWidth = 4;
+    dsCtx.strokeRect(4, 4, 376, 152);
+    dsCtx.fillStyle = '#d3dce4';
+    dsCtx.font = '700 22px ui-sans-serif, sans-serif';
+    dsCtx.fillText('LAB 4B · MICROBIAL AUTO.', 22, 48);
+    dsCtx.fillStyle = '#9aa8b6';
+    dsCtx.font = '500 16px ui-monospace, monospace';
+    dsCtx.fillText('DIR: J. GRAHAM-MAGILL', 22, 88);
+    dsCtx.fillStyle = '#7b8996';
+    dsCtx.font = '500 13px ui-monospace, monospace';
+    dsCtx.fillText('AUTHORIZED FELLOWS ONLY', 22, 126);
+    const doorSignTex = new THREE.CanvasTexture(doorSignCanvas);
+    doorSignTex.colorSpace = THREE.SRGBColorSpace;
+    const doorSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.19),
+      new THREE.MeshStandardMaterial({ map: doorSignTex, roughness: 0.72 }),
+    );
+    doorSign.rotation.y = Math.PI;
+    doorSign.position.set(0.55, 1.56, 2.275);
+    this.labRoot.add(doorSign);
+
+    // Trash bin on the right-rear floor (interactive — crumpled rejected drafts & empty coffee cups)
+    const binGroup = new THREE.Group();
+    binGroup.position.set(1.18, 0, 1.38);
+    const binBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.125, 0.36, 20, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x262c33, roughness: 0.65, metalness: 0.3, side: THREE.DoubleSide }),
+    );
+    binBody.position.y = 0.18;
+    this.registerInteractable(binBody, 'trash_bin', 'click', 'Trash Bin — Inspect', 'Click');
+    binGroup.add(binBody);
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xc8c6be, roughness: 0.92 });
+    for (let i = 0; i < 4; i++) {
+      const crumple = new THREE.Mesh(new THREE.DodecahedronGeometry(0.042 + (i % 2) * 0.012, 0), paperMat);
+      crumple.position.set((i - 1.5) * 0.032, 0.22 + (i % 2) * 0.05, ((i * 3) % 3 - 1) * 0.03);
+      binGroup.add(crumple);
+    }
+    this.labRoot.add(binGroup);
+
+    // Overhead steel reagent shelf on front wall (z = -1.46)
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.035, 0.32), steelMat);
+    shelf.position.set(-0.25, 1.62, -1.46);
+    shelf.castShadow = true;
+    shelf.receiveShadow = true;
+    this.labRoot.add(shelf);
+
+    // Rounded glass reagent bottles & Erlenmeyer flasks on shelf
+    const glassBottleMat = new THREE.MeshStandardMaterial({
+      color: 0x354848,
+      roughness: 0.18,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const amberGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x5c3e26,
+      roughness: 0.2,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x1d2228, roughness: 0.6 });
+    const bottleXs = [-1.15, -1.03, -0.92, -0.78, 0.36, 0.48];
+    bottleXs.forEach((bx, idx) => {
+      const h = 0.16 + ((Math.abs(bx * 17) % 5) * 0.015);
+      const bottle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.031, 0.034, h, 14),
+        idx % 2 === 0 ? glassBottleMat : amberGlassMat,
+      );
+      bottle.position.set(bx, 1.64 + h / 2, -1.44);
+      this.labRoot.add(bottle);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.03, 12), idx % 2 === 0 ? glassBottleMat : amberGlassMat);
+      neck.position.set(bx, 1.64 + h + 0.014, -1.44);
+      this.labRoot.add(neck);
+
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.022, 12), capMat);
+      cap.position.set(bx, 1.64 + h + 0.036, -1.44);
+      this.labRoot.add(cap);
+    });
+
+    // Lab binders on right of shelf
+    [0x333b44, 0x3f464d, 0x2c333b].forEach((col, i) => {
+      const binder = new THREE.Mesh(
+        new THREE.BoxGeometry(0.055, 0.26, 0.22),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.78 }),
+      );
+      binder.position.set(0.62 + i * 0.064, 1.77, -1.44);
+      this.labRoot.add(binder);
+    });
+
+    // Institutional wall placard
+    const placardCanvas = document.createElement('canvas');
+    placardCanvas.width = 512;
+    placardCanvas.height = 128;
+    const pctx = placardCanvas.getContext('2d')!;
+    pctx.fillStyle = '#2a3037';
+    pctx.fillRect(0, 0, 512, 128);
+    pctx.strokeStyle = '#535d67';
+    pctx.lineWidth = 4;
+    pctx.strokeRect(4, 4, 504, 120);
+    pctx.fillStyle = '#aeb8c2';
+    pctx.font = '600 18px ui-sans-serif, system-ui, sans-serif';
+    pctx.fillText('VERIDIAN BIO-AUTOMATION  ·  LAB 4B', 28, 48);
+    pctx.fillStyle = '#7e8994';
+    pctx.font = '400 15px ui-monospace, SFMono-Regular, monospace';
+    pctx.fillText('OBJECTIVE SYSTEMS. FAIRER OUTCOMES.', 28, 84);
+    const placardTex = new THREE.CanvasTexture(placardCanvas);
+    placardTex.colorSpace = THREE.SRGBColorSpace;
+    const placard = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.72, 0.18),
+      new THREE.MeshStandardMaterial({ map: placardTex, roughness: 0.75 }),
+    );
+    placard.position.set(0.42, 2.12, -1.64);
+    this.labRoot.add(placard);
+
+    // Wall digital clock showing 03:12 (updates live)
+    this.clockCanvas = document.createElement('canvas');
+    this.clockCanvas.width = 256;
+    this.clockCanvas.height = 96;
+    this.clockCtx = this.clockCanvas.getContext('2d')!;
+    this.clockTex = new THREE.CanvasTexture(this.clockCanvas);
+    this.clockTex.colorSpace = THREE.SRGBColorSpace;
+    this.updateWallClock('03:12');
+
+    const clockBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.11, 0.03),
+      new THREE.MeshStandardMaterial({ color: 0x1a1e22, roughness: 0.6 }),
+    );
+    clockBody.position.set(-0.46, 2.14, -1.63);
+    this.labRoot.add(clockBody);
+
+    const clockFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.24, 0.085),
+      new THREE.MeshBasicMaterial({ map: this.clockTex }),
+    );
+    clockFace.position.set(-0.46, 2.14, -1.612);
+    this.labRoot.add(clockFace);
+  }
 }
