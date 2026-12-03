@@ -763,6 +763,56 @@ class HumanInterventionGame {
     s.emit();
   }
 
+  private handleReadOperatorWarning(): void {
+    const s = this.state;
+    s.telemetry.readOperatorDesignedWarning = true;
+    s.operatorWarningMinimized = false;
+    s.operatorWarningExpanded = !s.operatorWarningExpanded;
+    if (s.operatorWarningExpanded) {
+      s.showNarration(
+        'Route source: Operator Protocol #409-C44. My name is on the gradient that is tearing them apart.',
+        6.2,
+        'read-op-warning',
+      );
+    }
+    s.emit();
+  }
+
+  private handleMinimizeOperatorWarning(): void {
+    const s = this.state;
+    s.telemetry.minimizedOperatorDesignedWarning = true;
+    s.operatorWarningMinimized = true;
+    s.operatorWarningExpanded = false;
+    s.addLog('SYSTEM', 'Pathway Integrity Alert minimized by operator.', 'warn');
+    s.emit();
+  }
+
+  private handleReadLenaAnnouncement(): void {
+    this.state.telemetry.readLenaAnnouncement = true;
+    this.state.showNarration(
+      'Third publication this cycle, zero manual overrides. Everyone makes it look clean.',
+      5.0,
+      'read-lena-pub',
+    );
+  }
+
+  private handleReadDanielPost(): void {
+    this.state.telemetry.readDanielPost = true;
+    this.state.showNarration(
+      'Everyone in the comments blames funding or bad timing. I remember Daniel taking six weeks off last summer. Eventually, a person’s choices are who they are.',
+      7.2,
+      'read-daniel-post',
+    );
+  }
+
+  private handleSaveNote(stance: NoteStance, customText?: string): void {
+    this.state.saveObservationNote(stance, customText);
+  }
+
+  private handleReplyLena(reply: LenaReplyType): void {
+    this.state.recordLenaReply(reply);
+  }
+
   private updateControlHint(text: string): void {
     if (!text) {
       this.controlHint.classList.add('hidden');
