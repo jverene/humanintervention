@@ -107,6 +107,8 @@ export class LabScene {
   private rain3D!: THREE.LineSegments;
   private rain3DPos!: Float32Array;
   private spaceNeedleBeaconMat!: THREE.MeshBasicMaterial;
+  private phoneGroup = new THREE.Group();
+  private phoneBasePos = new THREE.Vector3(0.41, 0.79, 0.0);
 
   // Enclosure & breakout elements
   private enclosureGroup = new THREE.Group();
@@ -129,10 +131,19 @@ export class LabScene {
   private dishCtx!: CanvasRenderingContext2D;
   private dishTex!: THREE.CanvasTexture;
 
+  private phoneCanvas!: HTMLCanvasElement;
+  private phoneCtx!: CanvasRenderingContext2D;
+  private phoneTex!: THREE.CanvasTexture;
+
   private rainCanvas!: HTMLCanvasElement;
   private rainCtx!: CanvasRenderingContext2D;
   private rainTex!: THREE.CanvasTexture;
   private rainDrops: RainDrop[] = [];
+
+  private clockCanvas!: HTMLCanvasElement;
+  private clockCtx!: CanvasRenderingContext2D;
+  private clockTex!: THREE.CanvasTexture;
+  private lastClockStr = '';
 
   // Colony cellular simulation & interactive micro-probe state
   private cells: CellParticle[] = [];
@@ -1439,6 +1450,35 @@ export class LabScene {
     this.labRoot.add(magGroup);
   }
 
+  private buildPhone(): void {
+    this.phoneCanvas = document.createElement('canvas');
+    this.phoneCanvas.width = 256;
+    this.phoneCanvas.height = 512;
+    this.phoneCtx = this.phoneCanvas.getContext('2d')!;
+    this.phoneTex = new THREE.CanvasTexture(this.phoneCanvas);
+    this.phoneTex.colorSpace = THREE.SRGBColorSpace;
+
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.076, 0.009, 0.156),
+      new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 0.35, metalness: 0.4 }),
+    );
+    body.castShadow = true;
+    this.phoneGroup.add(body);
+
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.068, 0.144),
+      new THREE.MeshBasicMaterial({ map: this.phoneTex }),
+    );
+    screen.rotation.x = -Math.PI / 2;
+    screen.position.y = 0.0052;
+    this.registerInteractable(screen, 'phone', 'hold_e', 'Phone — Messages & Feed', 'Hold E');
+    this.phoneGroup.add(screen);
+
+    this.phoneGroup.position.copy(this.phoneBasePos);
+    this.phoneGroup.rotation.y = -0.14;
+    this.labRoot.add(this.phoneGroup);
+  }
+
   private redrawDishTexture(state: GameState, pulseFlash: number): void {
     const ctx = this.dishCtx;
     const w = 256;
@@ -1812,6 +1852,45 @@ export class LabScene {
     this.monitorTex.needsUpdate = true;
   }
 
+  private redrawPhoneTexture(state: GameState): void {
+    const ctx = this.phoneCtx;
+    const w = 256;
+    const h = 512;
+
+    ctx.fillStyle = '#0e1116';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = '#cfd7df';
+    ctx.font = '300 44px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(state.getLabClock12h().replace(' AM', ''), 54, 118);
+
+    ctx.fillStyle = '#7e8995';
+    ctx.font = '500 14px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('SEATTLE · RAIN 44°F', 58, 148);
+
+    const latest = state.phoneMessages[state.phoneMessages.length - 1];
+    if (latest) {
+      const unread = state.phoneUnreadCount > 0;
+      ctx.fillStyle = unread ? '#1f2833' : '#171c22';
+      ctx.fillRect(18, 198, 220, 124);
+      ctx.strokeStyle = unread ? '#5c7891' : '#2a313a';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(18, 198, 220, 124);
+
+      ctx.fillStyle = '#d4dde6';
+      ctx.font = '600 16px ui-sans-serif, sans-serif';
+      ctx.fillText(latest.sender, 32, 228);
+
+      ctx.fillStyle = '#9aa7b4';
+      ctx.font = '400 14px ui-sans-serif, sans-serif';
+      const snippet = latest.text.length > 56 ? `${latest.text.slice(0, 56)}...` : latest.text;
+      ctx.fillText(snippet.slice(0, 28), 32, 258);
+      ctx.fillText(snippet.slice(28, 58), 32, 280);
+    }
+
+    this.phoneTex.needsUpdate = true;
+  }
+
   private redrawRainWindow(dt: number): void {
     const ctx = this.rainCtx;
     const w = 256;
@@ -1843,5 +1922,15 @@ export class LabScene {
     }
 
     this.rainTex.needsUpdate = true;
+  }
+
+  private updateWallClock(timeStr: string): void {
+    const ctx = this.clockCtx;
+    ctx.fillStyle = '#0d1014';
+    ctx.fillRect(0, 0, 256, 96);
+    ctx.fillStyle = '#9db4c4';
+    ctx.font = '600 54px ui-monospace, monospace';
+    ctx.fillText(timeStr, 46, 66);
+    this.clockTex.needsUpdate = true;
   }
 }
