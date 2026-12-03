@@ -59,6 +59,8 @@ const HAND_REST_PITCH = 0.05;
 const HAND_PULLED_OFFSET = new THREE.Vector3(0, 0.192, 0.25);
 const HAND_PULLED_PITCH = 0.38;
 const HAND_REACH = new THREE.Vector3(0.98, 0.47, 0.17);
+const REACH_CAM_POS = new THREE.Vector3(0.7, 0.86, 0.42);
+const REACH_LOOK_AT = new THREE.Vector3(1.05, 0.455, 0.065);
 const PSU_FORWARD = new THREE.Vector3(-0.731, 0, 0.682);
 const PSU_POSITION = new THREE.Vector3(1.26, 0.5, -0.02);
 const PSU_ROTATION_Y = -0.82;
@@ -171,6 +173,18 @@ export class LabScene {
 
   // Colony cellular simulation & interactive micro-probe state
   private cells: CellParticle[] = [];
+
+  // Death sequence timers
+  private deathAnimTime = 0;
+  private deathPhaseActive: 'none' | 'unplug' | 'breakout' = 'none';
+  private onDeathFlashCallback: (() => void) | null = null;
+  private onDeathCompleteCallback: (() => void) | null = null;
+  private deathFlashFired = false;
+  private deathDoneFired = false;
+
+  // Hold-E reach toward the power supply
+  private reachActive = false;
+  private reachProgress = 0;
   private rainTimer = 1;
 
   private initColonyCells(): void {
@@ -1679,12 +1693,143 @@ export class LabScene {
     this.mugSipAnim = 1.0;
   }
 
+  // ── Hold-E reach toward power supply ───────────────────────────────────────────────
+
+  beginReach(): void {
+    if (this.deathPhaseActive !== 'none' || this.reachActive) return;
+    this.reachActive = true;
+    this.reachProgress = 0;
+  }
+
+  setReachProgress(p: number): void {
+    if (!this.reachActive) return;
+    this.reachProgress = Math.max(0, Math.min(1, p));
+    const e = this.reachProgress * this.reachProgress * (3 - 2 * this.reachProgress);
+    this.camera.position.lerpVectors(BASE_POS, REACH_CAM_POS, e);
+    this.camera.lookAt(REACH_LOOK_AT);
+    this.rightHandGroup.position.lerpVectors(HAND_REST_RIGHT, HAND_REACH, e);
+    this.rightHandGroup.rotation.set(-0.2 * e, -0.9 * e, 0);
+  }
+
+  endReach(): void {
+    if (!this.reachActive) return;
+    this.reachActive = false;
+    if (this.deathPhaseActive === 'none') {
+      tmpEuler.setFromQuaternion(this.camera.quaternion, 'YXZ');
+      this.yaw = tmpEuler.y;
+      this.pitch = tmpEuler.x;
+      this.desiredYaw = this.yaw;
+      this.desiredPitch = this.pitch;
+      this.camPos.copy(this.camera.position);
+      this.targetPos.copy(BASE_POS);
+      this.focusYaw = null;
+      this.focusPitch = null;
+    }
+  }
+
+  startUnplugPull(onFlash: () => void, onComplete: () => void): void {
+    this.reachActive = false;
+    this.deathPhaseActive = 'unplug';
+    this.deathAnimTime = 0;
+    this.deathFlashFired = false;
+    this.deathDoneFired = false;
+    this.onDeathFlashCallback = onFlash;
+    this.onDeathCompleteCallback = onComplete;
+  }
+
+  startBreakoutDeathSequence(onImpact: () => void, onComplete: () => void): void {
+    this.deathPhaseActive = 'breakout';
+    this.deathAnimTime = 0;
+    this.deathFlashFired = false;
+    this.deathDoneFired = false;
+    this.onDeathFlashCallback = onImpact;
+    this.onDeathCompleteCallback = onComplete;
+    this.colonySurgeGroup.visible = true;
+    this.crackOverlayMesh.visible = true;
+    for (const s of this.glassShards) s.visible = true;
+  }
+
   private poseHand(hand: THREE.Group, rest: THREE.Vector3, pull: number, k: number): void {
     tmpVec.copy(rest);
     if (pull) tmpVec.add(HAND_PULLED_OFFSET);
     hand.position.lerp(tmpVec, k);
     hand.rotation.x += ((pull ? HAND_PULLED_PITCH : HAND_REST_PITCH) - hand.rotation.x) * k;
     hand.rotation.y += (0 - hand.rotation.y) * k;
+  }
+
+  private updateUnplugPullAnim(dt: number): void {
+    this.deathAnimTime += dt;
+    const t = this.deathAnimTime;
+
+    this.camera.position.copy(REACH_CAM_POS);
+    this.camera.lookAt(REACH_LOOK_AT);
+    const pull = Math.min(1, t / 0.38);
+    const ease = pull * pull * (3 - 2 * pull);
+    this.powerHandle.position.z = this.powerHandleBaseZ + ease * 0.085;
+    this.rightHandGroup.position.copy(HAND_REACH).addScaledVector(PSU_FORWARD, ease * 0.085);
+    this.rightHandGroup.rotation.set(-0.2, -0.9, 0);
+
+    if (t >= 0.44 && !this.deathFlashFired) {
+      this.deathFlashFired = true;
+      this.onDeathFlashCallback?.();
+    }
+    if (t >= 0.64 && !this.deathDoneFired) {
+      this.deathDoneFired = true;
+      this.onDeathCompleteCallback?.();
+    }
+  }
+
+  private updateBreakoutDeathAnim(dt: number): void {
+    this.deathAnimTime += dt;
+    const t = this.deathAnimTime;
+
+    const pSnap = Math.min(1, t / 0.35);
+    const e = pSnap * pSnap * (3 - 2 * pSnap);
+    this.camera.position.lerpVectors(this.camPos, new THREE.Vector3(-0.3, 1.2, 0.36), e);
+    this.camera.lookAt(ENCLOSURE_POSITION.clone().add(new THREE.Vector3(0, 0.14, 0)));
+
+    if (t < 0.45) {
+      this.enclosureGroup.position.x = ENCLOSURE_POSITION.x + Math.sin(t * 90) * 0.009;
+      this.enclosureGroup.position.y = ENCLOSURE_POSITION.y + Math.sin(t * 130) * 0.004;
+      this.colonySurgeGroup.scale.set(1.05, 0.5 + t * 2.1, 1.05);
+      this.colonySurgeGroup.rotation.y = t * 1.4;
+    } else {
+      this.enclosureGroup.position.copy(ENCLOSURE_POSITION);
+      const pSurge = Math.min(1, (t - 0.45) / 0.36);
+      this.enclosureLid.position.y = 0.245 + pSurge * 0.72;
+      this.enclosureLid.rotation.z = pSurge * 1.25;
+      this.enclosureLid.rotation.x = -pSurge * 0.85;
+
+      this.glassShards.forEach((s, i) => {
+        s.position.z = 0.13 + pSurge * (0.35 + (i % 3) * 0.15);
+        s.position.y = 0.14 + (i % 2 === 0 ? 1 : -0.6) * pSurge * 0.22;
+        s.position.x = (i - 3.5) * (0.032 + pSurge * 0.05);
+        s.rotation.x = pSurge * 5.2;
+        s.rotation.y = pSurge * 3.8;
+      });
+
+      const start = ENCLOSURE_POSITION.clone().add(new THREE.Vector3(0, 0.14, 0));
+      const target = this.camera.position.clone().add(new THREE.Vector3(0, -0.02, -0.14));
+      const world = start.lerp(target, pSurge * pSurge);
+      this.colonySurgeGroup.position.copy(world.sub(this.enclosureGroup.position));
+      this.colonySurgeGroup.scale.set(1.0 + pSurge * 0.85, 1.2 + pSurge * 0.7, 1.4 + pSurge * 1.4);
+      this.colonySurgeGroup.rotation.z = pSurge * 0.7;
+
+      if (t >= 0.76) {
+        const jolt = Math.min(1, (t - 0.76) / 0.08);
+        this.camera.rotation.z = 0.34 * jolt;
+        this.camera.rotation.x += 0.28 * jolt;
+      }
+    }
+
+    if (t >= 0.84 && !this.deathFlashFired) {
+      this.deathFlashFired = true;
+      this.onDeathFlashCallback?.();
+    }
+    if (t >= 0.98 && !this.deathDoneFired) {
+      this.deathDoneFired = true;
+      this.onDeathCompleteCallback?.();
+    }
   }
 
   private redrawDishTexture(state: GameState, pulseFlash: number): void {
