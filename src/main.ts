@@ -51,6 +51,11 @@ class HumanInterventionGame {
   private settingSensitivityVal: HTMLElement;
   private settingQuality: HTMLSelectElement;
 
+  // Pause-safe narrative beats & transition timeouts
+  private scheduledBeats: ScheduledBeat[] = [];
+  private activeTimeouts: number[] = [];
+  private lastFrameTime = performance.now();
+
   constructor() {
     this.canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
     this.titleOverlay = document.getElementById('title-overlay')!;
@@ -118,5 +123,25 @@ class HumanInterventionGame {
     this.syncUiOverlays();
 
     requestAnimationFrame((t) => this.tick(t));
+  }
+
+  private scheduleBeat(delaySec: number, fn: () => void): void {
+    this.scheduledBeats.push({ atSec: this.state.sessionElapsedSec + delaySec, fn });
+  }
+
+  private scheduleTransition(ms: number, fn: () => void): void {
+    const id = window.setTimeout(() => {
+      this.activeTimeouts = this.activeTimeouts.filter((x) => x !== id);
+      fn();
+    }, ms);
+    this.activeTimeouts.push(id);
+  }
+
+  private clearAllTimers(): void {
+    this.scheduledBeats = [];
+    for (const id of this.activeTimeouts) {
+      window.clearTimeout(id);
+    }
+    this.activeTimeouts = [];
   }
 }
