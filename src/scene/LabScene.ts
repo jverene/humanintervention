@@ -103,6 +103,11 @@ export class LabScene {
   pitch = -0.16;
   private desiredYaw = 0;
   private desiredPitch = -0.16;
+  private yawVel = 0;
+  private headRoll = 0;
+  private breathPhase = 0;
+  private savedRoomYaw: number | null = null;
+  private savedRoomPitch: number | null = null;
   private focusYaw: number | null = null;
   private focusPitch: number | null = null;
 
