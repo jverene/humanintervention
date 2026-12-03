@@ -192,6 +192,66 @@ export class LabScene {
   private rainTimer = 1;
   private monitorDirtyKey = '';
   private phoneDirtyKey = '';
+  private quality: 'high' | 'low' = 'high';
+
+  constructor(canvas: HTMLCanvasElement, onFlickerSound?: () => void) {
+    this.onFlickerSound = onFlickerSound ?? null;
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x070a0f);
+    this.scene.fog = new THREE.FogExp2(0x090d14, 0.042);
+
+    this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.04, 55);
+    this.camera.position.copy(BASE_POS);
+    this.camera.rotation.order = 'YXZ';
+
+    this.initColonyCells();
+    this.initRainDrops();
+    this.buildLighting();
+    this.buildRoomAnd360Architecture();
+    this.buildSeattleCityscapeOutsideWindow();
+    this.buildBenchAndClutter();
+    this.buildMonitorAndKeyboard();
+    this.buildColonyEnclosureAndMagDisplay();
+    this.buildPhone();
+    this.buildPowerSupply();
+    this.buildSeatedHands();
+    this.buildAfterlifeVoid();
+
+    this.scene.add(this.labRoot);
+    this.scene.add(this.afterlifeRoot);
+    this.afterlifeRoot.visible = false;
+
+    this.afterlifeScene = new AfterlifeScene(this.scene, this.camera, this.renderer, BASE_POS);
+  }
+
+  setQuality(quality: 'high' | 'low'): void {
+    this.quality = quality;
+    const dpr = quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.shadowMap.enabled = quality === 'high';
+    this.renderer.shadowMap.needsUpdate = true;
+    this.afterlifeScene?.setBloom(quality === 'high');
+    this.resize(window.innerWidth, window.innerHeight);
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.aspect = width / Math.max(1, height);
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+    this.afterlifeScene?.resize(width, height);
+  }
 
   private initColonyCells(): void {
     this.cells = [];
@@ -1897,6 +1957,68 @@ export class LabScene {
     this.focusYaw = null;
     this.focusPitch = null;
     this.afterlifeScene.enter();
+  }
+
+  resetForRestart(): void {
+    this.afterlifeScene.exit();
+    this.deathPhaseActive = 'none';
+    this.reachActive = false;
+    this.reachProgress = 0;
+    this.deathAnimTime = 0;
+    this.deathFlashFired = false;
+    this.deathDoneFired = false;
+    this.onDeathFlashCallback = null;
+    this.onDeathCompleteCallback = null;
+
+    this.labRoot.visible = true;
+    this.afterlifeRoot.visible = false;
+    this.scene.background = new THREE.Color(0x070a0f);
+    this.scene.fog = new THREE.FogExp2(0x090d14, 0.042);
+
+    this.camPos.copy(BASE_POS);
+    this.targetPos.copy(BASE_POS);
+    this.camera.position.copy(this.camPos);
+    this.yaw = 0;
+    this.pitch = -0.16;
+    this.desiredYaw = 0;
+    this.desiredPitch = -0.16;
+    this.yawVel = 0;
+    this.headRoll = 0;
+    this.savedRoomYaw = null;
+    this.savedRoomPitch = null;
+    this.focusYaw = null;
+    this.focusPitch = null;
+    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+
+    this.powerHandle.position.set(-0.08, -0.045, this.powerHandleBaseZ);
+    this.enclosureGroup.position.copy(ENCLOSURE_POSITION);
+    this.enclosureLid.position.set(0, 0.245, 0);
+    this.enclosureLid.rotation.set(0, 0, 0);
+    this.colonySurgeGroup.visible = false;
+    this.colonySurgeGroup.position.set(0, 0.06, 0);
+    this.colonySurgeGroup.scale.set(1, 0.5, 1);
+    this.colonySurgeGroup.rotation.set(0, 0, 0);
+    this.glassShards.forEach((s, i) => {
+      s.visible = false;
+      s.position.set((i - 3.5) * 0.032, 0.14 + (i % 2) * 0.03, 0.13);
+      s.rotation.set(0, 0, 0);
+    });
+    this.crackOverlayMesh.visible = false;
+    this.mugSipAnim = 0;
+    this.mugGroup.position.copy(this.mugBasePos);
+    this.mugGroup.rotation.x = 0;
+    this.mugCoffeeSurface.visible = true;
+    this.phoneGroup.position.copy(this.phoneBasePos);
+    this.leftHandGroup.position.copy(HAND_REST_LEFT);
+    this.rightHandGroup.position.copy(HAND_REST_RIGHT);
+    this.leftHandGroup.rotation.set(HAND_REST_PITCH, 0, 0);
+    this.rightHandGroup.rotation.set(HAND_REST_PITCH, 0, 0);
+
+    this.activeProbe = null;
+    this.glassRippleAge = 99;
+    this.initColonyCells();
+    this.monitorDirtyKey = '';
+    this.phoneDirtyKey = '';
   }
 
   update(dt: number, state: GameState): void {
