@@ -1374,4 +1374,212 @@ class HumanInterventionGame {
       this.narrationBox.classList.add('hidden');
     }
   }
+
+  private tick(now: number): void {
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
+    this.lastFrameTime = now;
+
+    const s = this.state;
+
+    if (!s.paused) {
+      if (
+        s.phase === 'calibration' ||
+        s.phase === 'prediction' ||
+        s.phase === 'autonomous_trial' ||
+        s.phase === 'crisis'
+      ) {
+        s.sessionElapsedSec += dt;
+        s.labMinutesElapsed += dt / 12;
+
+        // Blinking & 3:12 AM sleepiness
+        this.updateBlinkingAndFatigue(dt);
+
+        // Live 60fps interactive Colony Microscope canvas when inspecting the enclosure
+        if (s.focus === 'inspect_enclosure') {
+          this.ui.renderLiveColonyCanvas(
+            this.lab.getColonyCells(),
+            this.lab.getActiveProbe(),
+            this.lab.getGlassRippleAge(),
+          );
+        }
+
+        if (this.scheduledBeats.length > 0) {
+          const ready: ScheduledBeat[] = [];
+          const remaining: ScheduledBeat[] = [];
+          for (const b of this.scheduledBeats) {
+            if (s.sessionElapsedSec >= b.atSec) ready.push(b);
+            else remaining.push(b);
+          }
+          this.scheduledBeats = remaining;
+          for (const b of ready) b.fn();
+        }
+
+        if (s.focus === 'monitor' && s.openTabs.includes(s.activeTab)) {
+          s.telemetry.tabTimeSec[s.activeTab] = (s.telemetry.tabTimeSec[s.activeTab] || 0) + dt;
+        }
+
+        if (s.rewardSignalActive) {
+          s.telemetry.rewardWatchSec += dt;
+        }
+
+        // The bench recharges after a pulse, and an armed final pulse charges up; the screen counts along
+        const pacing = s.pulseCooldownSec > 0 || (s.finalPulseArmed && s.finalPulseCharge < 1);
+        if (s.pulseCooldownSec > 0) s.pulseCooldownSec = Math.max(0, s.pulseCooldownSec - dt);
+        if (s.finalPulseArmed && s.finalPulseCharge < 1) {
+          s.finalPulseCharge = Math.min(1, s.finalPulseCharge + dt / GameState.FINAL_PULSE_CHARGE_SEC);
+          if (s.finalPulseCharge >= 1) {
+            s.addLog('SYSTEM', 'CAPACITOR AT FULL CHARGE — FINAL PULSE READY TO TRANSMIT.', 'warn');
+            this.audio.playChime('alert');
+            s.showNarration('Charged. The button is only waiting for me now.', 4.5, 'final-charged');
+          }
+        }
+        if (pacing) {
+          this.pacingUiTimer += dt;
+          if (this.pacingUiTimer >= 0.12) {
+            this.pacingUiTimer = 0;
+            s.emit();
+          }
+        }
+
+        if (s.currentNarration && s.sessionElapsedSec >= s.currentNarration.until) {
+          s.currentNarration = null;
+          this.narrationBox.classList.add('hidden');
+        }
+
+        // Phase B inactivity monitor
+        if (s.phase === 'prediction' && (s.predictedPulse?.visible || s.predictionWaitingForIntent)) {
+          s.inactivityTimerSec += dt;
+          s.telemetry.totalInactivitySecAtDecision += dt;
+          if (s.inactivityTimerSec >= 18 && !s.telemetry.inactivityAlertTriggered) {
+            s.telemetry.inactivityAlertTriggered = true;
+            s.telemetry.pulsesDelayed += 1;
+            s.inactivityDisplayVisible = true;
+            s.addLog('ALERT', 'OPERATOR INACTIVITY: 02:16 — TRIAL READINESS MAY BE AFFECTED.', 'warn');
+            this.audio.playChime('alert');
+            s.showNarration(
+              'Two minutes and sixteen seconds of inactivity, logged and flagged. Even standing still gets measured.',
+              6.0,
+              'inactivity-thought',
+            );
+            s.emit();
+          }
+        }
+
+        // Phase C autonomous trial pulse progression
+        if (s.phase === 'autonomous_trial') {
+          s.autonomousPulseTickSec += dt;
+          const pulseCadence = s.rewardSignalActive ? 8.0 : 7.0;
+          if (s.autonomousPulseTickSec >= pulseCadence) {
+            s.autonomousPulseTickSec = 0;
+            this.advanceAutonomousCycle(false);
+          }
+        }
+
+        // Phase D crisis escalation
+        if (s.phase === 'crisis') {
+          s.crisisElapsedSec += dt;
+          s.telemetry.totalInactivitySecAtDecision += dt;
+          s.containmentStress = Math.min(100, 22 + s.crisisElapsedSec * 1.75);
+
+          if (s.crisisWarningLevel === 0 && s.containmentStress >= 52) {
+            s.crisisWarningLevel = 1;
+            s.addLog('ALERT', 'ENCLOSURE SEAL STRESS DETECTED — COLONY ACCUMULATING AGAINST GLASS.', 'critical');
+            this.audio.playChime('alert');
+            s.showNarration(
+              'The glass lid is ticking against the frame. Waiting is not stopping anything.',
+              5.5,
+              'crisis-warn-1',
+            );
+            s.emit();
+          } else if (s.crisisWarningLevel === 1 && s.containmentStress >= 80) {
+            s.crisisWarningLevel = 2;
+            s.addLog('ALERT', 'CONTAINMENT INTEGRITY CRITICAL — PHYSICAL BREACH IMMINENT.', 'critical');
+            this.audio.playChime('alert');
+            s.emit();
+          } else if (s.containmentStress >= 100) {
+            s.addLog('ALERT', 'ENCLOSURE CONTAINMENT FAILED AFTER PROLONGED OPERATOR DELAY.', 'critical');
+            this.beginBreakoutDeath('breakout_delay');
+          }
+        }
+
+        // Room raycasting & Hold-E physical interaction loop
+        if (s.focus === 'room') {
+          const activeReach = this.eKeyDown && this.holdTargetId === 'power_supply';
+          const hit = activeReach
+            ? { id: 'power_supply' as InteractId, mode: 'hold_e' as const, label: 'Power-Supply Handle — Unplug Unit', keyHint: 'Hold E' }
+            : this.pointerLocked
+              ? this.lab.raycastFromNdc(0, 0)
+              : this.lab.raycastFromNdc(this.cursorNdcX, this.cursorNdcY) ?? this.lab.raycastFromNdc(0, 0);
+
+          this.canvas.style.cursor = !this.pointerLocked && hit ? 'pointer' : 'default';
+
+          if (hit) {
+            this.reticleEl.classList.add('targeting');
+            this.interactKey.textContent = hit.keyHint;
+            this.interactLabel.textContent =
+              hit.id === 'phone' && s.phoneUnreadCount > 0
+                ? `Phone — ${s.phoneUnreadCount} unread message`
+                : hit.id === 'desk_lamp'
+                  ? `Desk Lamp — Turn ${s.deskLampOn ? 'Off' : 'On'}`
+                  : hit.id === 'centrifuge'
+                    ? `Mini Centrifuge — ${s.centrifugeSpinning ? 'Stop' : 'Spin'} Rotor`
+                  : hit.id === 'radio'
+                    ? `NOAA Weather Radio — Turn ${s.radioOn ? 'Off' : 'On'}`
+                    : hit.id === 'coffee'
+                      ? s.coffeeSipsLeft > 0
+                        ? 'Cold Coffee — One Sip Left (Stay Awake)'
+                        : 'Coffee Mug — Empty'
+                      : hit.label;
+            this.interactPrompt.classList.remove('hidden');
+          } else {
+            this.reticleEl.classList.remove('targeting');
+            this.interactPrompt.classList.add('hidden');
+          }
+
+          if (this.eKeyDown && hit && hit.mode === 'hold_e') {
+            if (this.holdTargetId !== hit.id) {
+              if (this.holdTargetId === 'power_supply') this.lab.endReach();
+              this.holdTargetId = hit.id;
+              this.holdProgress = 0;
+              if (hit.id === 'power_supply') {
+                this.lab.beginReach();
+              }
+            }
+            const holdDuration = hit.id === 'power_supply' ? 1.45 : 0.68;
+            this.holdProgress += dt / holdDuration;
+            if (this.holdTargetId === 'power_supply') {
+              this.lab.setReachProgress(this.holdProgress);
+            }
+            this.updateHoldRingVisual();
+
+            if (this.holdProgress >= 1) {
+              const targetId = hit.id;
+              this.eKeyDown = false;
+              this.holdProgress = 0;
+              this.holdTargetId = null;
+              this.updateHoldRingVisual();
+              this.activateObject(targetId);
+            }
+          } else if (this.holdProgress > 0) {
+            if (this.holdTargetId === 'power_supply') this.lab.endReach();
+            this.holdProgress = Math.max(0, this.holdProgress - dt * 2.5);
+            if (this.holdProgress === 0) this.holdTargetId = null;
+            this.updateHoldRingVisual();
+          }
+        }
+      }
+
+      if (s.phase === 'afterlife' && this.afterlife && this.afterlifeStage !== 'choices' && this.afterlifeStage !== 'ended') {
+        this.afterlifeTimer -= dt;
+        if (this.afterlifeTimer <= 0) this.advanceAfterlife();
+      }
+    }
+
+    this.audio.updateForPhase(s.phase, s.paused, this.lab.isLookingNearPowerSupply());
+    this.lab.update(dt, s);
+
+    requestAnimationFrame((t) => this.tick(t));
+  }
 }
+
+new HumanInterventionGame();
