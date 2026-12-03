@@ -38,6 +38,146 @@ body,
   height: 100%;
 }
 
+/* Natural Blinking & 3:12 AM Fatigue Eyelids */
+#fatigue-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  overflow: hidden;
+}
+
+#eyelid-top,
+#eyelid-bottom {
+  position: absolute;
+  left: -5%;
+  width: 110%;
+  height: 55%;
+  background: #020305;
+  will-change: transform;
+}
+
+#eyelid-top {
+  top: 0;
+  transform: translateY(-102%);
+  box-shadow: 0 28px 46px 14px rgba(2, 3, 5, 0.96);
+}
+
+#eyelid-bottom {
+  bottom: 0;
+  transform: translateY(102%);
+  box-shadow: 0 -28px 46px 14px rgba(2, 3, 5, 0.96);
+}
+
+#fatigue-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0) 42%, rgba(2, 4, 7, 0.78) 100%);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.muted {
+  color: var(--lab-muted);
+}
+
+.text-warn {
+  color: #dc8677;
+}
+
+/* Reticle & Hold-E Circular Indicator */
+#reticle-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 12;
+}
+
+#reticle {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#reticle-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(226, 234, 242, 0.72);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+#reticle.targeting #reticle-dot {
+  transform: scale(1.45);
+  background: rgba(235, 244, 252, 0.96);
+}
+
+#hold-ring-svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+#reticle.holding #hold-ring-svg {
+  opacity: 1;
+}
+
+.hold-ring-bg {
+  fill: none;
+  stroke: rgba(215, 224, 232, 0.18);
+  stroke-width: 2.2;
+}
+
+.hold-ring-fg {
+  fill: none;
+  stroke: rgba(226, 236, 244, 0.9);
+  stroke-width: 2.4;
+  stroke-dasharray: 113.1;
+  stroke-dashoffset: 113.1;
+  stroke-linecap: round;
+}
+
+#interact-prompt {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(14, 18, 22, 0.82);
+  border: 1px solid rgba(130, 148, 166, 0.28);
+  padding: 5px 11px;
+  border-radius: 3px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: #dce4ec;
+}
+
+#interact-key {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: rgba(215, 226, 236, 0.14);
+  color: #edf3f8;
+}
+
 /* Overlays Base — bottom padding reserves a clear band for narration captions */
 .overlay-panel {
   position: fixed;
