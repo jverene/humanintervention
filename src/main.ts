@@ -144,4 +144,75 @@ class HumanInterventionGame {
     }
     this.activeTimeouts = [];
   }
+
+  private applySettingsToSystems(): void {
+    const s = this.state.settings;
+    this.audio.setSettings(s.volume, s.muted);
+    this.lab.setQuality(s.quality);
+    this.btnMuteIndicator.textContent = s.muted ? 'Audio: Muted' : 'Audio: On';
+    saveSettings(s);
+  }
+
+  private syncSettingsControls(): void {
+    const s = this.state.settings;
+    this.settingVolume.value = String(Math.round(s.volume * 100));
+    this.settingVolumeVal.textContent = `${Math.round(s.volume * 100)}%`;
+    this.settingMute.checked = s.muted;
+    this.settingSensitivity.value = String(Math.round(s.sensitivity * 100));
+    this.settingSensitivityVal.textContent = `${s.sensitivity.toFixed(1)}x`;
+    this.settingQuality.value = s.quality;
+    this.btnMuteIndicator.textContent = s.muted ? 'Audio: Muted' : 'Audio: On';
+  }
+
+  private beginSession(): void {
+    this.audio.unlock();
+    this.state.phase = 'calibration';
+    this.titleOverlay.classList.add('hidden');
+    this.cornerControls.classList.remove('hidden');
+    this.audio.playUiTick(false);
+    this.state.showNarration(
+      '3:12 a.m. Three calibration pulses, then the autonomous trial. If certification clears before six, May stops being a problem.',
+      7.5,
+      'opening-thought',
+    );
+    this.hintDismissed = false;
+    this.syncUiOverlays();
+    this.requestPointerLock();
+    this.refreshLookHint();
+
+    this.scheduleBeat(3.2, () => {
+      if (this.state.phase === 'calibration') {
+        this.audio.playPhoneVibrate();
+        this.state.phoneVibrateUntil = this.state.sessionElapsedSec + 1.1;
+      }
+    });
+  }
+
+  private toggleMute(): void {
+    this.state.settings.muted = !this.state.settings.muted;
+    this.applySettingsToSystems();
+    this.syncSettingsControls();
+  }
+
+  private togglePause(): void {
+    this.setPaused(!this.state.paused);
+  }
+
+  private setPaused(paused: boolean): void {
+    if (this.state.phase === 'title' || this.state.phase === 'death_unplug' || this.state.phase === 'death_breakout') {
+      return;
+    }
+    this.state.paused = paused;
+    if (paused) {
+      if (document.pointerLockElement) document.exitPointerLock();
+      if (this.holdTargetId === 'power_supply') this.lab.endReach();
+    }
+    this.eKeyDown = false;
+    this.holdProgress = 0;
+    this.holdTargetId = null;
+    this.updateHoldRingVisual();
+    this.syncUiOverlays();
+    if (!paused) this.requestPointerLock();
+    this.refreshLookHint();
+  }
 }
