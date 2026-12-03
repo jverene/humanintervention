@@ -51,6 +51,13 @@ class HumanInterventionGame {
   private settingSensitivityVal: HTMLElement;
   private settingQuality: HTMLSelectElement;
 
+  // Natural blinking & 3:12 AM struggle-to-stay-awake state
+  private blinkTimer = 4.5;
+  private blinkPhase = -1; // -1 = not blinking, 0..1 = blink progress
+  private blinkDuration = 0.22;
+  private heavyBlinkActive = false;
+  private fatigueNodTimer = 19.0;
+
   // Pause-safe narrative beats & transition timeouts
   private scheduledBeats: ScheduledBeat[] = [];
   private activeTimeouts: number[] = [];
@@ -916,6 +923,77 @@ class HumanInterventionGame {
     this.eyelidTop.style.transform = 'translateY(-102%)';
     this.eyelidBottom.style.transform = 'translateY(102%)';
     this.fatigueVignette.style.opacity = '0';
+  }
+
+  private updateBlinkingAndFatigue(dt: number): void {
+    const s = this.state;
+    const inLab =
+      s.phase === 'calibration' ||
+      s.phase === 'prediction' ||
+      s.phase === 'autonomous_trial' ||
+      s.phase === 'crisis';
+
+    if (!inLab) {
+      this.clearFatigueVisuals();
+      return;
+    }
+
+    // Gradual 3:12 AM sleepiness. There is one sip of coffee left, so after it the only way is down
+    const fatigueRate = s.phase === 'crisis' ? 0.0012 : 0.006;
+    s.fatigueLevel = Math.min(0.85, s.fatigueLevel + dt * fatigueRate);
+
+    // Occasional heavy "nodding off" slow blink, more often the tireder Jude gets
+    this.fatigueNodTimer -= dt;
+    if (this.fatigueNodTimer <= 0 && this.blinkPhase < 0 && s.fatigueLevel > 0.34) {
+      this.heavyBlinkActive = true;
+      this.blinkDuration = 1.45;
+      this.blinkPhase = 0;
+      this.fatigueNodTimer = Math.max(9, 30 - s.fatigueLevel * 18) + Math.random() * 12;
+      if (s.fatigueLevel > 0.45) {
+        s.showNarration(
+          s.coffeeSipsLeft > 0
+            ? 'My eyes are burning. One sip of that cold coffee left, or I am going to nod off before six.'
+            : 'My eyes are burning and the mug is empty. I have to hold them open until six.',
+          5.2,
+          'fatigue-nod-thought',
+        );
+      }
+    }
+
+    // Regular natural blinks every ~4–7.5 seconds
+    this.blinkTimer -= dt;
+    if (this.blinkTimer <= 0 && this.blinkPhase < 0) {
+      this.heavyBlinkActive = false;
+      this.blinkDuration = 0.21 + s.fatigueLevel * 0.14;
+      this.blinkPhase = 0;
+      this.blinkTimer = 3.8 + Math.random() * 4.0;
+    }
+
+    let closure = 0; // 0 = wide open, 1 = fully shut
+    if (this.blinkPhase >= 0) {
+      this.blinkPhase += dt / this.blinkDuration;
+      if (this.blinkPhase >= 1) {
+        this.blinkPhase = -1;
+        this.heavyBlinkActive = false;
+      } else {
+        // Quick close, slightly slower tired open
+        const p = this.blinkPhase;
+        const curve = p < 0.42 ? p / 0.42 : 1 - (p - 0.42) / 0.58;
+        closure = Math.pow(Math.max(0, Math.min(1, curve)), this.heavyBlinkActive ? 0.72 : 1.15);
+      }
+    }
+
+    // Resting heavy-eyelid droop scales softly with fatigue (never covers UI readability)
+    const restingDroop = s.focus === 'room' ? s.fatigueLevel * 0.16 : s.fatigueLevel * 0.06;
+    const totalClose = Math.min(1, Math.max(restingDroop, closure));
+
+    const topPct = -102 + totalClose * 102;
+    const botPct = 102 - totalClose * 102;
+    this.eyelidTop.style.transform = `translateY(${topPct.toFixed(1)}%)`;
+    this.eyelidBottom.style.transform = `translateY(${botPct.toFixed(1)}%)`;
+    this.fatigueVignette.style.opacity = String(
+      Math.min(0.75, s.fatigueLevel * 0.42 + (this.heavyBlinkActive ? closure * 0.45 : closure * 0.18)),
+    );
   }
 
   private updateControlHint(text: string): void {
