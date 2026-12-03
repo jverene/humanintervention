@@ -28,6 +28,13 @@ export interface RaycastTarget {
   keyHint: string;
 }
 
+interface CellParticle extends ColonyCellView {
+  vx: number;
+  vy: number;
+  offsetX: number;
+  offsetY: number;
+}
+
 interface RainDrop {
   x: number;
   y: number;
@@ -37,6 +44,7 @@ interface RainDrop {
 }
 
 const BASE_POS = new THREE.Vector3(0, 1.32, 0.72);
+const ENCLOSURE_POSITION = new THREE.Vector3(-0.66, 0.78, -0.14);
 
 function smooth01(x: number): number {
   const t = Math.max(0, Math.min(1, x));
@@ -91,10 +99,26 @@ export class LabScene {
   private rain3DPos!: Float32Array;
   private spaceNeedleBeaconMat!: THREE.MeshBasicMaterial;
 
+  // Enclosure & breakout elements
+  private enclosureGroup = new THREE.Group();
+  private enclosureLid!: THREE.Mesh;
+  private colonySurgeGroup = new THREE.Group();
+  private glassShards: THREE.Mesh[] = [];
+  private crackOverlayMesh!: THREE.Mesh;
+  private dishLight!: THREE.PointLight;
+
   // Dynamic CanvasTextures
   private monitorCanvas!: HTMLCanvasElement;
   private monitorCtx!: CanvasRenderingContext2D;
   private monitorTex!: THREE.CanvasTexture;
+
+  private magCanvas!: HTMLCanvasElement;
+  private magCtx!: CanvasRenderingContext2D;
+  private magTex!: THREE.CanvasTexture;
+
+  private dishCanvas!: HTMLCanvasElement;
+  private dishCtx!: CanvasRenderingContext2D;
+  private dishTex!: THREE.CanvasTexture;
 
   private rainCanvas!: HTMLCanvasElement;
   private rainCtx!: CanvasRenderingContext2D;
@@ -1201,6 +1225,183 @@ export class LabScene {
     mouse.rotation.x = Math.PI / 2;
     mouse.position.set(0.21, 0.795, 0.02);
     this.labRoot.add(mouse);
+  }
+
+  private buildColonyEnclosureAndMagDisplay(): void {
+    this.enclosureGroup.position.copy(ENCLOSURE_POSITION);
+
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.04, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x3f464e, roughness: 0.42, metalness: 0.65 }),
+    );
+    base.position.y = 0.02;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    this.enclosureGroup.add(base);
+
+    this.dishCanvas = document.createElement('canvas');
+    this.dishCanvas.width = 256;
+    this.dishCanvas.height = 256;
+    this.dishCtx = this.dishCanvas.getContext('2d')!;
+    this.dishTex = new THREE.CanvasTexture(this.dishCanvas);
+    this.dishTex.colorSpace = THREE.SRGBColorSpace;
+
+    const dishSurface = new THREE.Mesh(
+      new THREE.CircleGeometry(0.105, 32),
+      new THREE.MeshStandardMaterial({
+        map: this.dishTex,
+        emissiveMap: this.dishTex,
+        emissive: new THREE.Color(0xc8d2d9),
+        emissiveIntensity: 0.42,
+        roughness: 0.25,
+      }),
+    );
+    dishSurface.rotation.x = -Math.PI / 2;
+    dishSurface.position.y = 0.046;
+    this.enclosureGroup.add(dishSurface);
+
+    const dishRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.106, 0.005, 10, 32),
+      new THREE.MeshStandardMaterial({ color: 0x9aa6b0, roughness: 0.2, metalness: 0.4 }),
+    );
+    dishRim.rotation.x = Math.PI / 2;
+    dishRim.position.y = 0.052;
+    this.enclosureGroup.add(dishRim);
+
+    const electrodeMat = new THREE.MeshStandardMaterial({ color: 0xb7c2cc, roughness: 0.25, metalness: 0.85 });
+    for (const a of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.002, 0.08, 8), electrodeMat);
+      rod.position.set(Math.cos(a) * 0.09, 0.075, Math.sin(a) * 0.09);
+      rod.rotation.z = Math.cos(a) * 0.45;
+      rod.rotation.x = -Math.sin(a) * 0.45;
+      this.enclosureGroup.add(rod);
+    }
+
+    // Organic multi-lobe colony surge mass + fractured glass shards (hidden until breakout)
+    const surgeMat = new THREE.MeshStandardMaterial({ color: 0x6f685d, roughness: 0.42, metalness: 0.08 });
+    const tendrilMat = new THREE.MeshStandardMaterial({ color: 0x8e8374, roughness: 0.35, metalness: 0.05 });
+    this.colonySurgeGroup = new THREE.Group();
+    this.colonySurgeGroup.position.set(0, 0.06, 0);
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2;
+      const rad = i < 5 ? 0.022 : 0.048;
+      const lobe = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.024 + (i % 4) * 0.009, 1),
+        i % 2 === 0 ? surgeMat : tendrilMat,
+      );
+      lobe.position.set(Math.cos(ang) * rad, (i % 3) * 0.018, Math.sin(ang) * rad);
+      lobe.scale.set(1.2, 0.75 + (i % 3) * 0.35, 1.4);
+      this.colonySurgeGroup.add(lobe);
+    }
+    this.colonySurgeGroup.visible = false;
+    this.enclosureGroup.add(this.colonySurgeGroup);
+
+    const shardMat = new THREE.MeshStandardMaterial({
+      color: 0xdbe6ef,
+      transparent: true,
+      opacity: 0.65,
+      roughness: 0.1,
+      metalness: 0.25,
+    });
+    this.glassShards = [];
+    for (let i = 0; i < 8; i++) {
+      const shard = new THREE.Mesh(new THREE.TetrahedronGeometry(0.028 + (i % 3) * 0.012, 0), shardMat);
+      shard.position.set((i - 3.5) * 0.032, 0.14 + (i % 2) * 0.03, 0.13);
+      shard.visible = false;
+      this.enclosureGroup.add(shard);
+      this.glassShards.push(shard);
+    }
+
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xdbe6ef,
+      transparent: true,
+      opacity: 0.2,
+      roughness: 0.14,
+      metalness: 0.15,
+      depthWrite: false,
+    });
+    const enclosureBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.26), glassMat);
+    enclosureBox.position.y = 0.14;
+    this.registerInteractable(enclosureBox, 'enclosure', 'hold_e', 'Colony Enclosure — Live Microscope', 'Hold E');
+    this.enclosureGroup.add(enclosureBox);
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a3037, roughness: 0.5, metalness: 0.6 });
+    for (const [fx, fz] of [
+      [0.16, 0.13],
+      [-0.16, 0.13],
+      [0.16, -0.13],
+      [-0.16, -0.13],
+    ]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.2, 0.012), frameMat);
+      post.position.set(fx, 0.14, fz);
+      this.enclosureGroup.add(post);
+    }
+
+    this.enclosureLid = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.012, 0.27), frameMat);
+    this.enclosureLid.position.y = 0.245;
+    this.enclosureGroup.add(this.enclosureLid);
+
+    const crackCanvas = document.createElement('canvas');
+    crackCanvas.width = 256;
+    crackCanvas.height = 256;
+    const cctx = crackCanvas.getContext('2d')!;
+    cctx.strokeStyle = 'rgba(235, 245, 255, 0.92)';
+    cctx.lineWidth = 2.2;
+    for (let i = 0; i < 9; i++) {
+      const ang = (i / 9) * Math.PI * 2 + 0.2;
+      cctx.beginPath();
+      cctx.moveTo(128, 128);
+      cctx.lineTo(128 + Math.cos(ang) * 58, 128 + Math.sin(ang) * 58);
+      cctx.lineTo(128 + Math.cos(ang + 0.18) * 118, 128 + Math.sin(ang + 0.18) * 118);
+      cctx.stroke();
+    }
+    const crackTex = new THREE.CanvasTexture(crackCanvas);
+    this.crackOverlayMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.3, 0.19),
+      new THREE.MeshBasicMaterial({ map: crackTex, transparent: true, opacity: 0.95 }),
+    );
+    this.crackOverlayMesh.position.set(0, 0.14, 0.132);
+    this.crackOverlayMesh.visible = false;
+    this.enclosureGroup.add(this.crackOverlayMesh);
+
+    this.dishLight = new THREE.PointLight(0xd4e2ec, 0.42, 0.75, 2.0);
+    this.dishLight.position.set(0, 0.18, 0);
+    this.enclosureGroup.add(this.dishLight);
+    this.labRoot.add(this.enclosureGroup);
+
+    // Magnified display
+    this.magCanvas = document.createElement('canvas');
+    this.magCanvas.width = 320;
+    this.magCanvas.height = 240;
+    this.magCtx = this.magCanvas.getContext('2d')!;
+    this.magTex = new THREE.CanvasTexture(this.magCanvas);
+    this.magTex.colorSpace = THREE.SRGBColorSpace;
+
+    const magGroup = new THREE.Group();
+    magGroup.position.set(-0.74, 1.07, -0.46);
+    magGroup.rotation.y = 0.36;
+
+    const magFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.29, 0.03),
+      new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 0.55 }),
+    );
+    magGroup.add(magFrame);
+
+    const magScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.35, 0.26),
+      new THREE.MeshBasicMaterial({ map: this.magTex }),
+    );
+    magScreen.position.z = 0.017;
+    this.registerInteractable(magScreen, 'enclosure', 'hold_e', 'Magnified Colony Feed — Interact', 'Hold E');
+    magGroup.add(magScreen);
+
+    const magStand = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.22, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x20252b, roughness: 0.6 }),
+    );
+    magStand.position.set(0, -0.18, -0.02);
+    magGroup.add(magStand);
+    this.labRoot.add(magGroup);
   }
 
   private redrawMonitorTexture(state: GameState): void {
