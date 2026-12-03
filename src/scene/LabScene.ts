@@ -28,6 +28,14 @@ export interface RaycastTarget {
   keyHint: string;
 }
 
+interface RainDrop {
+  x: number;
+  y: number;
+  len: number;
+  speed: number;
+  alpha: number;
+}
+
 const BASE_POS = new THREE.Vector3(0, 1.32, 0.72);
 
 function smooth01(x: number): number {
@@ -75,6 +83,28 @@ export class LabScene {
   private flickerTimer = 4.2;
   private flickerBurst = 0;
   private onFlickerSound: (() => void) | null = null;
+  private rain3D!: THREE.LineSegments;
+  private rain3DPos!: Float32Array;
+  private spaceNeedleBeaconMat!: THREE.MeshBasicMaterial;
+
+  private rainCanvas!: HTMLCanvasElement;
+  private rainCtx!: CanvasRenderingContext2D;
+  private rainTex!: THREE.CanvasTexture;
+  private rainDrops: RainDrop[] = [];
+  private rainTimer = 1;
+
+  private initRainDrops(): void {
+    this.rainDrops = [];
+    for (let i = 0; i < 55; i++) {
+      this.rainDrops.push({
+        x: Math.random() * 256,
+        y: Math.random() * 256,
+        len: 8 + Math.random() * 18,
+        speed: 35 + Math.random() * 72,
+        alpha: 0.18 + Math.random() * 0.3,
+      });
+    }
+  }
 
   private buildLighting(): void {
     const hemi = new THREE.HemisphereLight(0xc2d2e2, 0x242a34, 0.68);
@@ -612,5 +642,180 @@ export class LabScene {
       neck.position.set(-1.52, 0.99, fz);
       this.labRoot.add(neck);
     }
+  }
+
+  /**
+   * Real 3D Seattle skyline outside the right window (x = 10 .. 34) with high-density lit office windows,
+   * distant waterfront night haze, Space Needle framed between towers, and 3D rain streaks for true depth parallax.
+   */
+  private buildSeattleCityscapeOutsideWindow(): void {
+    const cityGroup = new THREE.Group();
+
+    // High-density realistic office skyscraper night facade (crisp small lit windows & horizontal floor bands)
+    const makeBuildingTex = (seed: number, warmBias: number) => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#0a0f16';
+      ctx.fillRect(0, 0, 256, 512);
+      // Subtle architectural concrete/glass mullions
+      ctx.fillStyle = '#0e141d';
+      for (let x = 0; x < 256; x += 16) ctx.fillRect(x, 0, 2, 512);
+      for (let row = 8; row < 504; row += 10) {
+        // Occasional dark mechanical floor
+        const floorHash = Math.sin(row * 19.3 + seed * 11.7) * 43758.5453;
+        if (floorHash - Math.floor(floorHash) < 0.16) continue;
+        for (let col = 4; col < 250; col += 8) {
+          const h = Math.sin(row * 12.9898 + col * 78.233 + seed * 37.7) * 43758.5453;
+          const rnd = h - Math.floor(h);
+          if (rnd > 0.72) {
+            const bright = 0.24 + (rnd - 0.72) * 2.4;
+            const isWarm = rnd > warmBias;
+            ctx.fillStyle = isWarm
+              ? `rgba(218, 192, 146, ${Math.min(0.85, bright)})`
+              : `rgba(166, 196, 222, ${Math.min(0.85, bright)})`;
+            ctx.fillRect(col, row, 5, 4);
+          }
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const texA = makeBuildingTex(1, 0.84);
+    const texB = makeBuildingTex(2, 0.76);
+    const texC = makeBuildingTex(3, 0.88);
+    const roofMat = new THREE.MeshBasicMaterial({ color: 0x0b1017 });
+
+    // Layered 3D Seattle skyline towers framing a clear gap for the Space Needle near z = -0.3
+    const towers: [number, number, number, number, number, number, THREE.CanvasTexture][] = [
+      // x, yBase, z, width(X), height(Y), depth(Z), texture
+      [12.5, -9.0, -7.8, 3.2, 14.2, 4.2, texA],
+      [13.8, -9.0, -3.6, 3.0, 12.4, 3.4, texB],
+      [14.2, -9.0, 3.4, 3.4, 15.6, 3.8, texC],
+      [13.0, -9.0, 7.6, 3.2, 13.0, 4.0, texA],
+      [20.5, -10.0, -10.5, 4.4, 21.5, 5.0, texB],
+      [22.0, -10.0, -5.2, 4.2, 19.2, 4.4, texC],
+      [21.5, -10.0, 5.2, 4.6, 22.8, 4.8, texA],
+      [23.0, -10.0, 10.6, 4.8, 18.5, 5.0, texB],
+      [29.0, -11.0, -2.8, 5.0, 23.0, 5.2, texA],
+      [30.0, -11.0, 2.6, 5.2, 20.5, 5.0, texC],
+    ];
+
+    for (const [bx, by, bz, bw, bh, bd, tex] of towers) {
+      const sideMat = new THREE.MeshBasicMaterial({ map: tex });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), [
+        sideMat, sideMat, roofMat, roofMat, sideMat, sideMat,
+      ]);
+      b.position.set(bx, by + bh / 2, bz);
+      cityGroup.add(b);
+    }
+
+    // Iconic Seattle Space Needle framed cleanly in the skyline gap (x = 18.8, z = -0.2)
+    const needle = new THREE.Group();
+    needle.position.set(18.8, -8.2, -0.2);
+    const needleMat = new THREE.MeshBasicMaterial({ color: 0x16202c });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.62, 11.4, 12), needleMat);
+    shaft.position.y = 5.7;
+    needle.add(shaft);
+    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.05, 0.34, 20), needleMat);
+    saucer.position.y = 11.25;
+    needle.add(saucer);
+    const saucerLights = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.44, 1.44, 0.11, 20),
+      new THREE.MeshBasicMaterial({ color: 0xd0e2f2 }),
+    );
+    saucerLights.position.y = 11.28;
+    needle.add(saucerLights);
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.1, 2.2, 8), needleMat);
+    spire.position.y = 12.45;
+    needle.add(spire);
+    this.spaceNeedleBeaconMat = new THREE.MeshBasicMaterial({ color: 0xd94e45 });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), this.spaceNeedleBeaconMat);
+    beacon.position.y = 13.55;
+    needle.add(beacon);
+    cityGroup.add(needle);
+
+    // Distant Seattle overcast night sky & subtle Elliott Bay horizon glow backdrop
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 256;
+    skyCanvas.height = 256;
+    const sctx = skyCanvas.getContext('2d')!;
+    const sg = sctx.createLinearGradient(0, 0, 0, 256);
+    sg.addColorStop(0, '#05080d');
+    sg.addColorStop(0.55, '#0b121c');
+    sg.addColorStop(0.82, '#162130');
+    sg.addColorStop(1, '#090e15');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 256, 256);
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    const skyBackdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(52, 34),
+      new THREE.MeshBasicMaterial({ map: skyTex }),
+    );
+    skyBackdrop.rotation.y = -Math.PI / 2;
+    skyBackdrop.position.set(36, 4.5, 0);
+    cityGroup.add(skyBackdrop);
+
+    // 3D falling rain streaks right outside the window (x = 2.15 .. 4.6)
+    const dropCount = 110;
+    this.rain3DPos = new Float32Array(dropCount * 6);
+    for (let i = 0; i < dropCount; i++) {
+      const rx = 2.15 + Math.random() * 2.5;
+      const ry = -0.2 + Math.random() * 3.4;
+      const rz = -2.2 + Math.random() * 4.4;
+      const len = 0.14 + Math.random() * 0.18;
+      this.rain3DPos[i * 6 + 0] = rx;
+      this.rain3DPos[i * 6 + 1] = ry;
+      this.rain3DPos[i * 6 + 2] = rz;
+      this.rain3DPos[i * 6 + 3] = rx;
+      this.rain3DPos[i * 6 + 4] = ry - len;
+      this.rain3DPos[i * 6 + 5] = rz - 0.03;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(this.rain3DPos, 3));
+    this.rain3D = new THREE.LineSegments(
+      rainGeo,
+      new THREE.LineBasicMaterial({ color: 0x8ea8c2, transparent: true, opacity: 0.34 }),
+    );
+    cityGroup.add(this.rain3D);
+
+    this.labRoot.add(cityGroup);
+  }
+
+  private redrawRainWindow(dt: number): void {
+    const ctx = this.rainCtx;
+    const w = 256;
+    const h = 256;
+
+    // Clear transparent glass with very faint interior reflection + sliding rain streaks
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(14, 20, 28, 0.25)';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle interior reflection on wet glass
+    ctx.fillStyle = 'rgba(180, 198, 214, 0.08)';
+    ctx.fillRect(55, 28, 130, 8);
+
+    ctx.lineCap = 'round';
+    for (const d of this.rainDrops) {
+      d.y += d.speed * dt;
+      d.x -= d.speed * 0.05 * dt;
+      if (d.y > h + 15) {
+        d.y = -12;
+        d.x = Math.random() * w;
+      }
+      ctx.strokeStyle = `rgba(195, 214, 232, ${d.alpha})`;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x - 1, d.y + d.len);
+      ctx.stroke();
+    }
+
+    this.rainTex.needsUpdate = true;
   }
 }
