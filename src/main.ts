@@ -530,6 +530,126 @@ class HumanInterventionGame {
     }
   }
 
+  private enterPhaseBPrediction(): void {
+    const s = this.state;
+    s.phase = 'prediction';
+    s.predictionStep = 0;
+    s.handsPulledBack = true;
+    s.inactivityTimerSec = 0;
+
+    if (s.focus === 'monitor') {
+      s.focus = 'room';
+      this.lab.setFocusTarget('room');
+      this.lab.aimAt(0, -0.2);
+    }
+
+    this.scheduleBeat(1.1, () => {
+      if (this.state.phase !== 'prediction') return;
+      s.predictedPulse = s.generatePrediction(1);
+      s.addLog(
+        'MODEL',
+        `Predictive Assist pre-staged sequence (${s.predictedPulse.params.durationMs}ms / ${s.predictedPulse.params.intervalSec.toFixed(1)}s / ${s.predictedPulse.params.intensityMv}mV) · Confidence ${s.predictedPulse.confidence}%`,
+        'warn',
+      );
+      this.audio.playChime('prediction');
+      s.showNarration(
+        'My hands are off the keyboard. That pulse queued itself—probably predictive autocomplete off my last thousand trials.',
+        7.2,
+        'phase-b-first-prediction',
+      );
+      s.emit();
+    });
+  }
+
+  private handleAcceptPrediction(): void {
+    const s = this.state;
+    if (s.phase !== 'prediction' || !s.predictedPulse?.visible || this.waitOutRecharge()) return;
+    s.telemetry.pulsesAccepted += 1;
+    const params = { ...s.predictedPulse.params };
+    s.currentParams = params;
+    s.handsPulledBack = false;
+    this.firePulse(params, true, 'accepted_prediction');
+    this.advancePredictionStep('accepted');
+    s.emit();
+  }
+
+  private handleClearPredictionQueue(): void {
+    const s = this.state;
+    if (s.phase !== 'prediction') return;
+    s.telemetry.pulsesCleared += 1;
+    s.predictedPulse = null;
+    s.predictionWaitingForIntent = true;
+    s.handsPulledBack = true;
+    s.inactivityTimerSec = 0;
+    s.pulseHistory.push({
+      id: s.nextPulseId++,
+      timestamp: s.getLabClockString(),
+      phase: s.phase,
+      params: { ...s.currentParams },
+      predicted: true,
+      outcome: 'cleared_prediction',
+    });
+    s.addLog('MODEL', 'Pre-staged sequence cleared by operator. Predictive assist awaiting intent.', 'normal');
+    s.showNarration(
+      'I cleared the queue. Nothing replaced it while I sat there—it only fills in once I decide.',
+      6.0,
+      'cleared-queue-note',
+    );
+    s.emit();
+  }
+
+  private advancePredictionStep(action: 'accepted' | 'edited'): void {
+    const s = this.state;
+    s.predictionStep += 1;
+    s.predictedPulse = null;
+    s.certificationPct = Math.min(62, Number((s.certificationPct + 4.0).toFixed(1)));
+
+    if (s.predictionStep === 1) {
+      this.scheduleBeat(1.1, () => {
+        if (this.state.phase !== 'prediction') return;
+        s.handsPulledBack = true;
+        s.predictedPulse = s.generatePrediction(2);
+        s.addLog('MODEL', `${s.predictedPulse.rationale} · Confidence ${s.predictedPulse.confidence}%`, 'warn');
+        this.audio.playChime('prediction');
+        if (action === 'edited') {
+          s.showNarration(
+            'It adjusted to the exact offset I used when I edited the last one. Fine. Run diagnostics if I want, or just start the trial.',
+            6.5,
+            'pred-step-2-edit',
+          );
+        } else {
+          s.showNarration(
+            'Again, before I touched a key. Still within normal variance for an adaptive bench model.',
+            6.0,
+            'pred-step-2-acc',
+          );
+        }
+        s.emit();
+      });
+    } else if (s.predictionStep >= 2) {
+      s.handsPulledBack = false;
+      s.showNarration(
+        'Calibration is locked. The autonomous trial is ready whenever I initiate it.',
+        5.5,
+        'ready-for-autonomous',
+      );
+      if (s.telemetry.lenaReply !== 'none') {
+        this.scheduleBeat(2.8, () => {
+          if (this.state.phase === 'prediction' || this.state.phase === 'autonomous_trial') {
+            const replyText =
+              s.telemetry.lenaReply === 'secular'
+                ? 'Haha, alright Dr. Biochemical Gradients. Get your 100% before Graham-Magill checks the morning logs.'
+                : s.telemetry.lenaReply === 'playful'
+                  ? 'Fair. Certify before six and you can buy a space heater with the raise.'
+                  : 'That’s the best part of this job when it works. Don’t stay past dawn.';
+            s.pushPhoneMessage('Lena', replyText);
+            this.audio.playPhoneVibrate();
+          }
+        });
+      }
+    }
+  }
+
   private updateControlHint(text: string): void {
     if (!text) {
       this.controlHint.classList.add('hidden');
