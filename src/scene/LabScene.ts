@@ -53,7 +53,19 @@ interface RainDrop {
 }
 
 const BASE_POS = new THREE.Vector3(0, 1.32, 0.72);
+const HAND_REST_LEFT = new THREE.Vector3(-0.14, 0.848, 0.05);
+const HAND_REST_RIGHT = new THREE.Vector3(0.14, 0.848, 0.05);
+const HAND_REST_PITCH = 0.05;
+const HAND_PULLED_OFFSET = new THREE.Vector3(0, 0.192, 0.25);
+const HAND_PULLED_PITCH = 0.38;
+const HAND_REACH = new THREE.Vector3(0.98, 0.47, 0.17);
+const PSU_FORWARD = new THREE.Vector3(-0.731, 0, 0.682);
+const PSU_POSITION = new THREE.Vector3(1.26, 0.5, -0.02);
+const PSU_ROTATION_Y = -0.82;
 const ENCLOSURE_POSITION = new THREE.Vector3(-0.66, 0.78, -0.14);
+
+const tmpVec = new THREE.Vector3();
+const tmpEuler = new THREE.Euler();
 
 function smooth01(x: number): number {
   const t = Math.max(0, Math.min(1, x));
@@ -107,8 +119,20 @@ export class LabScene {
   private rain3D!: THREE.LineSegments;
   private rain3DPos!: Float32Array;
   private spaceNeedleBeaconMat!: THREE.MeshBasicMaterial;
+
+  // Animated 3D actors
+  private leftHandGroup = new THREE.Group();
+  private rightHandGroup = new THREE.Group();
+  private afterlifeHands = new THREE.Group();
   private phoneGroup = new THREE.Group();
   private phoneBasePos = new THREE.Vector3(0.41, 0.79, 0.0);
+  private mugGroup = new THREE.Group();
+  private mugBasePos = new THREE.Vector3(0.44, 0.78, -0.26);
+  private mugSipAnim = 0;
+
+  // Power-supply disconnect handle
+  private powerHandle = new THREE.Group();
+  private powerHandleBaseZ = 0;
 
   // Enclosure & breakout elements
   private enclosureGroup = new THREE.Group();
@@ -1477,6 +1501,190 @@ export class LabScene {
     this.phoneGroup.position.copy(this.phoneBasePos);
     this.phoneGroup.rotation.y = -0.14;
     this.labRoot.add(this.phoneGroup);
+  }
+
+  private buildPowerSupply(): void {
+    const psuGroup = new THREE.Group();
+    psuGroup.position.copy(PSU_POSITION);
+    psuGroup.rotation.y = PSU_ROTATION_Y;
+
+    const chassis = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.24, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0x454c54, roughness: 0.58, metalness: 0.38 }),
+    );
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    psuGroup.add(chassis);
+
+    const ventMat = new THREE.MeshStandardMaterial({ color: 0x262b31, roughness: 0.7 });
+    for (let i = 0; i < 6; i++) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.004, 0.012), ventMat);
+      vent.position.set(0.02, 0.121, -0.1 + i * 0.028);
+      psuGroup.add(vent);
+    }
+
+    const facePlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.39, 0.21, 0.015),
+      new THREE.MeshStandardMaterial({ color: 0x262b31, roughness: 0.52, metalness: 0.35 }),
+    );
+    facePlate.position.set(0, 0, 0.172);
+    psuGroup.add(facePlate);
+
+    const ledGreen = new THREE.Mesh(new THREE.CircleGeometry(0.007, 12), new THREE.MeshBasicMaterial({ color: 0x6ea87d }));
+    ledGreen.position.set(-0.14, 0.065, 0.181);
+    psuGroup.add(ledGreen);
+
+    const ledAmber = new THREE.Mesh(new THREE.CircleGeometry(0.007, 12), new THREE.MeshBasicMaterial({ color: 0xc29248 }));
+    ledAmber.position.set(-0.115, 0.065, 0.181);
+    psuGroup.add(ledAmber);
+
+    const warnCanvas = document.createElement('canvas');
+    warnCanvas.width = 512;
+    warnCanvas.height = 192;
+    const wctx = warnCanvas.getContext('2d')!;
+    wctx.fillStyle = '#b4aa82';
+    wctx.fillRect(0, 0, 512, 192);
+    wctx.fillStyle = 'rgba(130, 128, 118, 0.38)';
+    wctx.fillRect(0, 0, 512, 54);
+    wctx.fillRect(280, 110, 232, 82);
+    wctx.strokeStyle = '#2d2b24';
+    wctx.lineWidth = 8;
+    wctx.strokeRect(10, 10, 492, 172);
+    wctx.fillStyle = '#22201b';
+    wctx.font = '700 26px ui-sans-serif, system-ui, sans-serif';
+    wctx.fillText('CAUTION · HIGH CAPACITANCE', 34, 62);
+    wctx.font = '700 30px ui-monospace, monospace';
+    wctx.fillText('DISCHARGE UNIT', 34, 112);
+    wctx.fillText('BEFORE SERVICING', 34, 150);
+
+    const warnTex = new THREE.CanvasTexture(warnCanvas);
+    warnTex.colorSpace = THREE.SRGBColorSpace;
+    const warnSticker = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.22, 0.082),
+      new THREE.MeshStandardMaterial({ map: warnTex, roughness: 0.88 }),
+    );
+    warnSticker.position.set(0.06, 0.045, 0.182);
+    warnSticker.rotation.z = -0.025;
+    this.registerInteractable(warnSticker, 'warning_label', 'click', 'Faded Warning Label — Read', 'Click');
+    psuGroup.add(warnSticker);
+
+    const socket = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.075, 0.025),
+      new THREE.MeshStandardMaterial({ color: 0x16191d, roughness: 0.7 }),
+    );
+    socket.position.set(-0.08, -0.045, 0.18);
+    psuGroup.add(socket);
+
+    this.powerHandleBaseZ = 0.21;
+    this.powerHandle.position.set(-0.08, -0.045, this.powerHandleBaseZ);
+
+    const handleBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(0.088, 0.056, 0.055),
+      new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.55, metalness: 0.2 }),
+    );
+    this.powerHandle.add(handleBlock);
+
+    const gripBar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.011, 0.011, 0.11, 12),
+      new THREE.MeshStandardMaterial({ color: 0x3b434d, roughness: 0.6 }),
+    );
+    gripBar.rotation.z = Math.PI / 2;
+    gripBar.position.set(0, 0, 0.042);
+    this.powerHandle.add(gripBar);
+
+    const powerHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.11, 0.17),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    powerHitbox.position.set(0, 0, 0.03);
+    this.registerInteractable(powerHitbox, 'power_supply', 'hold_e', 'Power-Supply Handle — Unplug Unit', 'Hold E');
+    this.powerHandle.add(powerHitbox);
+    psuGroup.add(this.powerHandle);
+
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0x181c21, roughness: 0.68 });
+    for (let i = 0; i < 3; i++) {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.085 + i * 0.008, 0.009, 8, 28), cableMat);
+      coil.rotation.x = Math.PI / 2 + (i - 1) * 0.06;
+      coil.position.set(1.18 + i * 0.01, 0.39 + i * 0.014, 0.28 + i * 0.012);
+      this.labRoot.add(coil);
+    }
+
+    const leadCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(1.12, 0.45, 0.14),
+      new THREE.Vector3(1.12, 0.41, 0.22),
+      new THREE.Vector3(1.18, 0.39, 0.28),
+    ]);
+    const leadTube = new THREE.Mesh(new THREE.TubeGeometry(leadCurve, 18, 0.0085, 8, false), cableMat);
+    this.labRoot.add(leadTube);
+    this.labRoot.add(psuGroup);
+  }
+
+  private createHandMesh(skinColor: number, sleeveColor: number, isRight: boolean): THREE.Group {
+    const g = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.62 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.92 });
+    const outward = isRight ? 1 : -1;
+
+    const elbowDir = new THREE.Vector3(outward * 0.17, -0.07, 1).normalize();
+    const forearmLen = 0.58;
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.05, forearmLen, 14), sleeveMat);
+    forearm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), elbowDir.clone().negate());
+    forearm.position.copy(elbowDir).multiplyScalar(forearmLen / 2 - 0.03);
+    g.add(forearm);
+
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.04, 0.03, 14), sleeveMat);
+    cuff.quaternion.copy(forearm.quaternion);
+    cuff.position.copy(elbowDir).multiplyScalar(0.02);
+    g.add(cuff);
+
+    const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.03, 6, 14), skinMat);
+    palm.scale.set(1.05, 0.3, 1.0);
+    palm.position.set(0, 0, 0.015);
+    g.add(palm);
+
+    const lens = [0.04, 0.046, 0.043, 0.034];
+    for (let i = 0; i < 4; i++) {
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0078, lens[i], 4, 10), skinMat);
+      finger.rotation.x = Math.PI / 2 - 0.14;
+      finger.rotation.z = (i - 1.5) * 0.04;
+      finger.position.set(-0.027 + i * 0.018, -0.004, -0.036 - lens[i] / 2);
+      g.add(finger);
+    }
+
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0092, 0.032, 4, 10), skinMat);
+    thumb.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(-outward * 0.6, -0.1, -0.8).normalize(),
+    );
+    thumb.position.set(-outward * 0.04, -0.004, -0.01);
+    g.add(thumb);
+
+    return g;
+  }
+
+  private buildSeatedHands(): void {
+    this.leftHandGroup = this.createHandMesh(0xbd9d88, 0x3b424b, false);
+    this.rightHandGroup = this.createHandMesh(0xbd9d88, 0x3b424b, true);
+
+    this.leftHandGroup.position.copy(HAND_REST_LEFT);
+    this.rightHandGroup.position.copy(HAND_REST_RIGHT);
+    this.leftHandGroup.rotation.x = HAND_REST_PITCH;
+    this.rightHandGroup.rotation.x = HAND_REST_PITCH;
+
+    this.labRoot.add(this.leftHandGroup);
+    this.labRoot.add(this.rightHandGroup);
+  }
+
+  triggerCoffeeSipAnim(): void {
+    this.mugSipAnim = 1.0;
+  }
+
+  private poseHand(hand: THREE.Group, rest: THREE.Vector3, pull: number, k: number): void {
+    tmpVec.copy(rest);
+    if (pull) tmpVec.add(HAND_PULLED_OFFSET);
+    hand.position.lerp(tmpVec, k);
+    hand.rotation.x += ((pull ? HAND_PULLED_PITCH : HAND_REST_PITCH) - hand.rotation.x) * k;
+    hand.rotation.y += (0 - hand.rotation.y) * k;
   }
 
   private redrawDishTexture(state: GameState, pulseFlash: number): void {
