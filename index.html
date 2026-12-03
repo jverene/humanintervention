@@ -9,6 +9,41 @@
     <div id="app">
       <canvas id="scene-canvas"></canvas>
 
+      <!-- Natural Blinking & 3:12 AM Fatigue Eyelid Layer -->
+      <div id="fatigue-layer" aria-hidden="true">
+        <div id="eyelid-top"></div>
+        <div id="eyelid-bottom"></div>
+        <div id="fatigue-vignette"></div>
+      </div>
+
+      <!-- Minimal 3D Reticle & Hold-E Indicator -->
+      <div id="reticle-layer" class="hidden" aria-hidden="true">
+        <div id="reticle">
+          <svg id="hold-ring-svg" viewBox="0 0 44 44" width="44" height="44">
+            <circle class="hold-ring-bg" cx="22" cy="22" r="18" />
+            <circle id="hold-ring-progress" class="hold-ring-fg" cx="22" cy="22" r="18" />
+          </svg>
+          <div id="reticle-dot"></div>
+        </div>
+        <div id="interact-prompt" class="hidden">
+          <span id="interact-key"></span>
+          <span id="interact-label"></span>
+        </div>
+      </div>
+
+      <!-- Subtle First-Person Internal Narration & Quiet Hints -->
+      <div id="narration-layer">
+        <div id="narration-box" class="hidden"></div>
+        <div id="control-hint" class="hidden"></div>
+      </div>
+
+      <!-- Top-right subtle status (only mute / focus exit hint when relevant) -->
+      <div id="corner-controls" class="hidden">
+        <button id="btn-return-room" class="corner-btn hidden" type="button">Look Away [Tab]</button>
+        <button id="btn-mute-indicator" class="corner-btn" type="button" title="Mute / Unmute [M]">Audio: On</button>
+        <button id="btn-pause-trigger" class="corner-btn" type="button" title="Menu [Esc]">Menu</button>
+      </div>
+
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
