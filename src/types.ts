@@ -92,6 +92,81 @@ export interface UserSettings {
   quality: 'high' | 'low';
 }
 
+/**
+ * Everything the narrative is allowed to remember about a playthrough.
+ * The prediction engine and the final conversation may only reference what is recorded here.
+ */
+export interface PlayerTelemetry {
+  pulsesManual: number;
+  pulsesAccepted: number;
+  pulsesEdited: number;
+  pulsesMatched: number;
+  pulsesCleared: number;
+  pulsesDelayed: number;
+
+  /** Pulses the player sent by hand after the reward signal activated (the colony-harming pulses). */
+  pulsesSentAfterReward: number;
+  /** pulsesSentAfterReward at the moment the protocol note was first written. */
+  protocolNoteMark: number;
+  /** Seconds spent watching with the reward signal active. */
+  rewardWatchSec: number;
+  distinctParamSets: number;
+
+  tabsOpened: Record<MonitorTabId, number>;
+  tabsClosed: Record<MonitorTabId, number>;
+  tabTimeSec: Record<MonitorTabId, number>;
+
+  readPromotionTerms: boolean;
+  closedPromotionDuringCrisis: boolean;
+  reopenedPromotionAfterClose: boolean;
+  readLeaderboard: boolean;
+  readLenaAnnouncement: boolean;
+  readDanielPost: boolean;
+  readSafetyDoc: boolean;
+  inspectedWarningLabel: boolean;
+  inspectedManuscript: boolean;
+  inspectedBadge: boolean;
+  inspectedEnclosure: number;
+  colonyProbesFired: number;
+  colonyGlassTaps: number;
+  drankCoffee: number;
+  openedPhone: number;
+  toggledDeskLamp: number;
+  spunCentrifuge: number;
+  toggledRadio: number;
+  inspectedDoor: boolean;
+  inspectedWhiteboard: boolean;
+  inspectedTrash: boolean;
+  likedSocialPosts: string[];
+
+  lenaReply: LenaReplyType;
+  lenaRepliedAtPhase: GamePhase | null;
+
+  ranDiagnostic: boolean;
+  reportedAnomaly: boolean;
+  requestedPause: boolean;
+  messagedSupervisor: boolean;
+  attemptedSoftwareShutdown: boolean;
+
+  readOperatorDesignedWarning: boolean;
+  minimizedOperatorDesignedWarning: boolean;
+
+  initialNoteStance: NoteStance;
+  currentNoteStance: NoteStance;
+  correctedNoteToProtocol: boolean;
+  blamedProtocolEarly: boolean;
+  everCalledColonyFailure: boolean;
+  leftNoteBlankDuringHarm: boolean;
+
+  inactivityAlertTriggered: boolean;
+  totalInactivitySecAtDecision: number;
+  predictionWaitTriggered: boolean;
+
+  unplugTiming: UnplugTiming;
+  deathRoute: DeathRoute;
+  afterlifeQuestionsAsked: string[];
+}
+
 export interface PredictedPulse {
   params: PulseParams;
   confidence: number;
