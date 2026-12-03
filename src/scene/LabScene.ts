@@ -91,6 +91,11 @@ export class LabScene {
   private rain3DPos!: Float32Array;
   private spaceNeedleBeaconMat!: THREE.MeshBasicMaterial;
 
+  // Dynamic CanvasTextures
+  private monitorCanvas!: HTMLCanvasElement;
+  private monitorCtx!: CanvasRenderingContext2D;
+  private monitorTex!: THREE.CanvasTexture;
+
   private rainCanvas!: HTMLCanvasElement;
   private rainCtx!: CanvasRenderingContext2D;
   private rainTex!: THREE.CanvasTexture;
@@ -1099,6 +1104,336 @@ export class LabScene {
       new THREE.MeshStandardMaterial({ color: 0x1c2530, roughness: 0.88 }),
     );
     this.labRoot.add(lanyard);
+  }
+
+  private buildMonitorAndKeyboard(): void {
+    const bezelMat = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.48, metalness: 0.2 });
+
+    const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.014, 0.18), bezelMat);
+    standBase.position.set(0, 0.787, -0.36);
+    this.labRoot.add(standBase);
+
+    const standStem = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.28, 0.045), bezelMat);
+    standStem.position.set(0, 0.93, -0.39);
+    this.labRoot.add(standStem);
+
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.43, 0.032), bezelMat);
+    housing.position.set(0, 1.12, -0.34);
+    housing.castShadow = true;
+    this.labRoot.add(housing);
+
+    this.monitorCanvas = document.createElement('canvas');
+    this.monitorCanvas.width = 640;
+    this.monitorCanvas.height = 360;
+    this.monitorCtx = this.monitorCanvas.getContext('2d')!;
+    this.monitorTex = new THREE.CanvasTexture(this.monitorCanvas);
+    this.monitorTex.colorSpace = THREE.SRGBColorSpace;
+
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.39),
+      new THREE.MeshBasicMaterial({ map: this.monitorTex }),
+    );
+    screenMesh.position.set(0, 1.12, -0.322);
+    this.registerInteractable(screenMesh, 'monitor', 'click', 'Workstation Monitor — Operate', 'Click');
+    this.labRoot.add(screenMesh);
+
+    const kbBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.022, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x191d22, roughness: 0.65 }),
+    );
+    kbBody.position.set(-0.12, 0.792, 0.02);
+    kbBody.rotation.x = 0.06;
+    kbBody.castShadow = true;
+    this.labRoot.add(kbBody);
+
+    const keyPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.39, 0.008, 0.115),
+      new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.55 }),
+    );
+    keyPlate.position.set(-0.12, 0.806, 0.02);
+    keyPlate.rotation.x = 0.06;
+    this.labRoot.add(keyPlate);
+
+    const keyCapGeo = new THREE.BoxGeometry(0.0235, 0.006, 0.019);
+    const keyCapMat = new THREE.MeshStandardMaterial({ color: 0x343b44, roughness: 0.5 });
+    const keyCapInst = new THREE.InstancedMesh(keyCapGeo, keyCapMat, 14 * 5);
+    const keyMatrix = new THREE.Matrix4();
+    let keyIdx = 0;
+    const kbQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.06, 0, 0));
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 14; col++) {
+        if (row === 4 && col >= 4 && col <= 9) continue;
+        const zRaw = 0.069 - row * 0.0235;
+        const dz = zRaw - 0.02;
+        tmpVec.set(-0.12 - 0.187 + col * 0.0288, 0.811 + dz * Math.sin(0.06), 0.02 + dz * Math.cos(0.06));
+        keyMatrix.compose(tmpVec, kbQuat, new THREE.Vector3(1, 1, 1));
+        keyCapInst.setMatrixAt(keyIdx++, keyMatrix);
+      }
+    }
+    keyCapInst.count = keyIdx;
+    this.labRoot.add(keyCapInst);
+
+    const spacebar = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.007, 0.019), keyCapMat);
+    spacebar.position.set(-0.12, 0.811 + (-0.0485 - 0.02) * Math.sin(0.06), 0.02 + (-0.0485 - 0.02) * Math.cos(0.06));
+    spacebar.rotation.x = 0.06;
+    this.labRoot.add(spacebar);
+
+    const enterKey = new THREE.Mesh(
+      new THREE.BoxGeometry(0.036, 0.011, 0.024),
+      new THREE.MeshStandardMaterial({ color: 0x4a5562, roughness: 0.45 }),
+    );
+    enterKey.position.set(0.01, 0.812 + (0.0455 - 0.02) * Math.sin(0.06), 0.02 + (0.0455 - 0.02) * Math.cos(0.06));
+    enterKey.rotation.x = 0.06;
+    this.labRoot.add(enterKey);
+
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.003, 0.21),
+      new THREE.MeshStandardMaterial({ color: 0x14171b, roughness: 0.92 }),
+    );
+    pad.position.set(0.21, 0.782, 0.02);
+    this.labRoot.add(pad);
+
+    const mouse = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.028, 0.045, 6, 14),
+      new THREE.MeshStandardMaterial({ color: 0x22272e, roughness: 0.45 }),
+    );
+    mouse.scale.set(1, 0.45, 1);
+    mouse.rotation.x = Math.PI / 2;
+    mouse.position.set(0.21, 0.795, 0.02);
+    this.labRoot.add(mouse);
+  }
+
+  private redrawMonitorTexture(state: GameState): void {
+    const ctx = this.monitorCtx;
+    const UI = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const MONO = 'ui-monospace, Menlo, monospace';
+    const roundRect = (x: number, y: number, w: number, h: number, r: number, fill: string, topOnly = false) => {
+      const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.arcTo(x + w, y, x + w, y + rr, rr);
+      if (topOnly) {
+        ctx.lineTo(x + w, y + h);
+        ctx.lineTo(x, y + h);
+      } else {
+        ctx.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+        ctx.lineTo(x + rr, y + h);
+        ctx.arcTo(x, y + h, x, y + h - rr, rr);
+      }
+      ctx.lineTo(x, y + rr);
+      ctx.arcTo(x, y, x + rr, y, rr);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+
+    ctx.save();
+    ctx.scale(640 / 1024, 360 / 576);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+
+    // Desktop menu bar with the live lab clock
+    ctx.fillStyle = '#232427';
+    ctx.fillRect(0, 0, 1024, 30);
+    ctx.fillStyle = '#ea4335';
+    ctx.beginPath();
+    ctx.arc(24, 15, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1a73e8';
+    ctx.beginPath();
+    ctx.arc(24, 15, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e8eaed';
+    ctx.font = `700 15px ${UI}`;
+    ctx.fillText('Google Chrome', 42, 20);
+    ctx.fillStyle = '#c9ccd0';
+    ctx.font = `400 15px ${UI}`;
+    ctx.fillText('File   Edit   View   History   Bookmarks   Window   Help', 186, 20);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${state.getLabClockString()} AM`, 1006, 20);
+    ctx.textAlign = 'left';
+
+    // Tab strip: traffic lights, one tab per open site, new-tab button
+    ctx.fillStyle = '#1b1c1e';
+    ctx.fillRect(0, 30, 1024, 48);
+    const lights: [string, number][] = [['#ff5f57', 26], ['#febc2e', 46], ['#28c840', 66]];
+    for (const [color, lx] of lights) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(lx, 54, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tabMeta: Record<string, [string, string]> = {
+      trial: ['Trial Control', '#1a73e8'],
+      promotion: ['Promotion', '#d93025'],
+      notes: ['Notes', '#f9ab00'],
+      log: ['System Log', '#5f6368'],
+      feed: ['Hub', '#0b9d8a'],
+      safety: ['Safety', '#f9ab00'],
+    };
+    const openTabs = state.openTabs.length > 0 ? state.openTabs : (['trial'] as string[]);
+    const tabW = Math.min(196, (1024 - 104 - 48) / Math.max(1, openTabs.length));
+    openTabs.forEach((tab, i) => {
+      const active = tab === state.activeTab;
+      const tx = 96 + i * tabW;
+      if (active) roundRect(tx, 36, tabW - 4, 42, 9, '#2e2f32', true);
+      const meta = tabMeta[tab] ?? [String(tab), '#5f6368'];
+      roundRect(tx + 12, 48, 16, 16, 4, meta[1]);
+      ctx.fillStyle = active ? '#e8eaed' : '#b4b8bd';
+      ctx.font = `400 13.5px ${UI}`;
+      ctx.fillText(meta[0], tx + 36, 61, tabW - 62);
+    });
+    ctx.fillStyle = '#b4b8bd';
+    ctx.font = `400 24px ${UI}`;
+    ctx.fillText('+', 96 + openTabs.length * tabW + 8, 63);
+
+    // Toolbar: back / forward / reload and the address bar
+    ctx.fillStyle = '#2e2f32';
+    ctx.fillRect(0, 78, 1024, 48);
+    ctx.fillStyle = '#c4c7c5';
+    ctx.font = `400 22px ${UI}`;
+    ctx.fillText('←', 22, 111);
+    ctx.fillText('→', 56, 111);
+    ctx.fillText('↻', 90, 111);
+    roundRect(128, 87, 806, 30, 15, '#1f2022');
+    ctx.fillStyle = '#9aa0a6';
+    ctx.font = `400 14px ${UI}`;
+    ctx.fillText('🔒', 146, 107);
+    ctx.fillStyle = '#e8eaed';
+    ctx.fillText('trial.veridian.local/c-44', 172, 107);
+    ctx.fillStyle = '#4a6b8a';
+    ctx.beginPath();
+    ctx.arc(984, 102, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `600 11px ${UI}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('JM', 984, 106);
+    ctx.textAlign = 'left';
+
+    // Page: Trial Suite dashboard
+    ctx.fillStyle = '#202124';
+    ctx.fillRect(0, 126, 1024, 450);
+    roundRect(24, 142, 22, 22, 5, '#1a73e8');
+    ctx.fillStyle = '#e8eaed';
+    ctx.font = `600 16px ${UI}`;
+    ctx.fillText('Veridian Trial Suite', 56, 159);
+    ctx.fillStyle = '#9aa0a6';
+    ctx.font = `400 13px ${UI}`;
+    ctx.fillText('Specimen C-44 · Lab 4B', 206, 158);
+    const stepNames = ['Calibration', 'Prediction', 'Autonomous trial', 'Final pulse'];
+    const stepIndex =
+      state.phase === 'calibration' ? 0 : state.phase === 'prediction' ? 1 : state.phase === 'autonomous_trial' ? 2 : 3;
+    let sx = 560;
+    stepNames.forEach((name, i) => {
+      const w = 62 + name.length * 7;
+      if (i === stepIndex) roundRect(sx, 138, w, 30, 15, 'rgba(138,180,248,0.16)');
+      ctx.fillStyle = i === stepIndex ? '#8ab4f8' : '#9aa0a6';
+      ctx.font = `500 13px ${UI}`;
+      ctx.fillText(name, sx + 12, 158);
+      sx += w + 10;
+    });
+
+    const alert =
+      state.operatorWarningVisible && !state.operatorWarningMinimized
+        ? ['PATHWAY INTEGRITY ALERT — OPERATOR DESIGNED', '#f28b82', 'rgba(242,139,130,0.14)']
+        : state.phase === 'crisis'
+          ? ['FINAL CERTIFICATION PULSE READY — 98.0% → 100.0%', '#f28b82', 'rgba(242,139,130,0.14)']
+          : state.predictedPulse?.visible
+            ? ['PREDICTIVE ASSIST · SEQUENCE PRE-STAGED', '#8ab4f8', 'rgba(138,180,248,0.12)']
+            : state.inactivityDisplayVisible
+              ? ['OPERATOR INACTIVITY: 02:16', '#fdd663', 'rgba(253,214,99,0.12)']
+              : null;
+    let bodyTop = 184;
+    if (alert) {
+      roundRect(24, bodyTop, 976, 46, 8, alert[2]);
+      ctx.fillStyle = alert[1];
+      ctx.fillRect(24, bodyTop, 5, 46);
+      ctx.font = `700 14px ${UI}`;
+      ctx.fillText(alert[0], 46, bodyTop + 28);
+      bodyTop += 62;
+    }
+
+    // Left card: pulse parameters
+    roundRect(24, bodyTop, 600, 556 - bodyTop, 10, '#2d2f32');
+    ctx.fillStyle = '#e8eaed';
+    ctx.font = `600 15px ${UI}`;
+    ctx.fillText('Electrical Pulse Parameters', 46, bodyTop + 30);
+    const params: [string, string, number][] = [
+      ['Pulse Duration', `${state.currentParams.durationMs} ms`, (state.currentParams.durationMs - 120) / 480],
+      ['Pulse Interval', `${state.currentParams.intervalSec.toFixed(1)} s`, (state.currentParams.intervalSec - 1) / 4],
+      ['Field Intensity', `${state.currentParams.intensityMv} mV`, (state.currentParams.intensityMv - 40) / 100],
+    ];
+    params.forEach(([label, value, t], i) => {
+      const py = bodyTop + 62 + i * 58;
+      ctx.fillStyle = '#bdc1c6';
+      ctx.font = `400 14px ${UI}`;
+      ctx.fillText(label, 46, py);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#8ab4f8';
+      ctx.font = `600 15px ${MONO}`;
+      ctx.fillText(value, 602, py);
+      ctx.textAlign = 'left';
+      roundRect(46, py + 14, 556, 6, 3, '#35373a');
+      roundRect(46, py + 14, Math.max(6, 556 * Math.max(0, Math.min(1, t))), 6, 3, '#8ab4f8');
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(46 + 556 * Math.max(0, Math.min(1, t)), py + 17, 9, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    const actionBg = state.pulseOnCooldown ? '#5f6368' : state.phase === 'crisis' ? '#f28b82' : '#8ab4f8';
+    roundRect(46, 490, 556, 44, 8, actionBg);
+    ctx.fillStyle = state.phase === 'crisis' && !state.pulseOnCooldown ? '#4c1d1a' : '#062e6f';
+    ctx.font = `600 15px ${UI}`;
+    const actionLabel = state.pulseOnCooldown
+      ? 'Recharging…'
+      : state.phase === 'crisis'
+        ? state.finalPulseArmed
+          ? state.finalPulseCharge < 1
+            ? `Charging Final Pulse (${Math.round(state.finalPulseCharge * 100)}%)`
+            : 'Transmit Final Pulse'
+          : 'Arm Final Pulse'
+        : state.phase === 'calibration'
+          ? `Send Calibration Pulse (${state.calibrationPulsesDone}/${state.calibrationTarget})`
+          : state.phase === 'prediction'
+            ? 'Accept Predicted Pulse'
+            : 'Send Next Pulse';
+    ctx.fillText(actionLabel, 66, 518);
+
+    // Right card: certification and colony metrics
+    roundRect(644, bodyTop, 356, 556 - bodyTop, 10, '#2d2f32');
+    ctx.fillStyle = '#e8eaed';
+    ctx.font = `600 15px ${UI}`;
+    ctx.fillText('Certification & Colony Metrics', 666, bodyTop + 30);
+    ctx.fillStyle = '#e8eaed';
+    ctx.font = `600 42px ${UI}`;
+    ctx.fillText(state.certificationPct.toFixed(1), 666, bodyTop + 84);
+    roundRect(666, bodyTop + 102, 312, 12, 6, '#35373a');
+    roundRect(666, bodyTop + 102, Math.max(12, 312 * (state.certificationPct / 100)), 12, 6, state.rewardSignalActive ? '#f28b82' : '#8ab4f8');
+    const metrics: [string, string, string][] = [
+      ['Promotion', 'PENDING', '#bdc1c6'],
+      ['Reward Signal', state.rewardSignalActive ? 'ACTIVE' : 'PENDING', state.rewardSignalActive ? '#f6aea9' : '#bdc1c6'],
+      ['Compliance', state.colonyComplianceScore.toFixed(1), '#e8eaed'],
+      ['Membrane Integrity', `${Math.round(state.colonyIntegrity)}%`, state.colonyIntegrity < 75 ? '#f6aea9' : '#e8eaed'],
+    ];
+    metrics.forEach(([label, value, color], i) => {
+      const my = bodyTop + 152 + i * 36;
+      ctx.fillStyle = '#9aa0a6';
+      ctx.font = `400 13.5px ${UI}`;
+      ctx.fillText(label, 666, my);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = color;
+      ctx.font = `600 14px ${MONO}`;
+      ctx.fillText(value, 978, my);
+      ctx.textAlign = 'left';
+    });
+    ctx.fillStyle = '#9aa0a6';
+    ctx.font = `500 12px ${UI}`;
+    ctx.fillText('MANUAL INTERVENTION VOIDS CERTIFICATION · DEADLINE 06:00 AM', 666, bodyTop + 304);
+
+    ctx.restore();
+    this.monitorTex.needsUpdate = true;
   }
 
   private redrawRainWindow(dt: number): void {
