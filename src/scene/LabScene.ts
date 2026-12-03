@@ -28,6 +28,15 @@ export interface RaycastTarget {
   keyHint: string;
 }
 
+export interface ColonyCellView {
+  x: number;
+  y: number;
+  r: number;
+  outer: boolean;
+  integrity: number;
+  phase: number;
+}
+
 interface CellParticle extends ColonyCellView {
   vx: number;
   vy: number;
@@ -124,7 +133,33 @@ export class LabScene {
   private rainCtx!: CanvasRenderingContext2D;
   private rainTex!: THREE.CanvasTexture;
   private rainDrops: RainDrop[] = [];
+
+  // Colony cellular simulation & interactive micro-probe state
+  private cells: CellParticle[] = [];
   private rainTimer = 1;
+
+  private initColonyCells(): void {
+    this.cells = [];
+    for (let i = 0; i < 95; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = Math.sqrt(Math.random()) * 0.27;
+      const outer = dist > 0.16;
+      const offsetX = Math.cos(angle) * dist * 0.85;
+      const offsetY = Math.sin(angle) * dist * 1.1;
+      this.cells.push({
+        x: 0.36 + offsetX,
+        y: 0.5 + offsetY,
+        vx: (Math.random() - 0.5) * 0.015,
+        vy: (Math.random() - 0.5) * 0.015,
+        r: outer ? 4.2 + Math.random() * 4.2 : 5.2 + Math.random() * 5.2,
+        outer,
+        integrity: 1,
+        phase: Math.random() * Math.PI * 2,
+        offsetX,
+        offsetY,
+      });
+    }
+  }
 
   private initRainDrops(): void {
     this.rainDrops = [];
@@ -1402,6 +1437,146 @@ export class LabScene {
     magStand.position.set(0, -0.18, -0.02);
     magGroup.add(magStand);
     this.labRoot.add(magGroup);
+  }
+
+  private redrawDishTexture(state: GameState, pulseFlash: number): void {
+    const ctx = this.dishCtx;
+    const w = 256;
+    const h = 256;
+
+    ctx.fillStyle = '#181e24';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(130, 150, 168, 0.16)';
+    ctx.lineWidth = 1;
+    for (const r of [38, 72, 105]) {
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (state.phase === 'autonomous_trial' || state.phase === 'crisis') {
+      const grad = ctx.createLinearGradient(w * 0.53, 0, w * 0.73, 0);
+      grad.addColorStop(0, 'rgba(176, 82, 58, 0.0)');
+      grad.addColorStop(0.5, state.rewardSignalActive ? 'rgba(196, 86, 62, 0.4)' : 'rgba(155, 108, 72, 0.14)');
+      grad.addColorStop(1, 'rgba(176, 82, 58, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(w * 0.52, 20, w * 0.22, h - 40);
+    }
+
+    if (state.rewardSignalActive) {
+      const rg = ctx.createRadialGradient(w * 0.76, h * 0.5, 2, w * 0.76, h * 0.5, 30);
+      rg.addColorStop(0, 'rgba(210, 228, 212, 0.7)');
+      rg.addColorStop(1, 'rgba(140, 185, 165, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(w * 0.76, h * 0.5, 30, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (pulseFlash > 0.05) {
+      ctx.strokeStyle = `rgba(182, 214, 236, ${pulseFlash * 0.58})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, 110 * (1 - pulseFlash * 0.55), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    for (const c of this.cells) {
+      const px = c.x * w;
+      const py = c.y * h;
+      const rr = c.r * 0.52;
+      const alpha = 0.28 + c.integrity * 0.56;
+      if (c.integrity < 0.55) {
+        ctx.fillStyle = `rgba(190, 142, 128, ${alpha * 0.8})`;
+        for (let k = 0; k < 3; k++) {
+          ctx.beginPath();
+          ctx.arc(
+            px + Math.cos(c.phase + k * 2.1) * (rr * 0.9),
+            py + Math.sin(c.phase + k * 2.1) * (rr * 0.9),
+            rr * 0.45,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = `rgba(202, 194, 168, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(px, py, rr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    this.dishTex.needsUpdate = true;
+  }
+
+  private redrawMagnifiedTexture(state: GameState, pulseFlash: number): void {
+    const ctx = this.magCtx;
+    const w = 320;
+    const h = 240;
+
+    ctx.fillStyle = '#111519';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(130, 152, 170, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 20);
+    ctx.lineTo(w / 2, h - 24);
+    ctx.moveTo(16, h / 2);
+    ctx.lineTo(w - 16, h / 2);
+    ctx.stroke();
+
+    if (state.rewardSignalActive) {
+      ctx.fillStyle = 'rgba(176, 74, 58, 0.24)';
+      ctx.fillRect(w * 0.52, 20, w * 0.22, h - 44);
+      ctx.strokeStyle = 'rgba(205, 98, 76, 0.65)';
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(w * 0.52, 20, w * 0.22, h - 44);
+      ctx.setLineDash([]);
+    }
+
+    for (let i = 0; i < this.cells.length; i += 2) {
+      const c = this.cells[i];
+      const px = (c.x - 0.12) * w * 1.15;
+      const py = (c.y - 0.1) * h * 1.15;
+      if (px < 8 || px > w - 8 || py < 20 || py > h - 24) continue;
+
+      if (c.integrity < 0.58) {
+        ctx.strokeStyle = 'rgba(214, 132, 114, 0.8)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(px, py, c.r * 1.15, c.phase, c.phase + 2.2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(196, 134, 120, 0.6)';
+        ctx.fillRect(px + 3, py - 2, 2.2, 2.2);
+        ctx.fillRect(px - 4, py + 3, 1.8, 1.8);
+      } else {
+        ctx.strokeStyle = pulseFlash > 0.1 ? 'rgba(185, 222, 240, 0.75)' : 'rgba(188, 182, 158, 0.7)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(px, py, c.r * 1.1, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(196, 190, 166, 0.24)';
+        ctx.fill();
+      }
+    }
+
+    ctx.fillStyle = '#0d1115';
+    ctx.fillRect(0, 0, w, 20);
+    ctx.fillRect(0, h - 24, w, 24);
+    ctx.fillStyle = '#9aa8b6';
+    ctx.font = '600 9px ui-monospace, monospace';
+    ctx.fillText('OPTICAL MAG 400x · SPECIMEN C-44', 8, 13);
+    ctx.fillStyle = state.colonyIntegrity < 75 ? '#e08a74' : '#8aa29a';
+    ctx.fillText(`MEMBRANE: ${Math.round(state.colonyIntegrity)}%`, w - 88, 13);
+    ctx.fillStyle = state.rewardSignalActive ? '#e59680' : '#7f8c98';
+    ctx.fillText(
+      state.rewardSignalActive ? 'REWARD: ACTIVE | OUTER CELL LYSIS DETECTED' : 'REWARD: PENDING | FIELD NOMINAL',
+      8,
+      h - 8,
+    );
+    this.magTex.needsUpdate = true;
   }
 
   private redrawMonitorTexture(state: GameState): void {
