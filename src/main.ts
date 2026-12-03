@@ -215,4 +215,184 @@ class HumanInterventionGame {
     if (!paused) this.requestPointerLock();
     this.refreshLookHint();
   }
+
+  private setFocus(mode: FocusMode): void {
+    if (this.state.phase === 'death_unplug' || this.state.phase === 'death_breakout' || this.state.phase === 'afterlife') {
+      return;
+    }
+    this.state.focus = mode;
+    this.lab.setFocusTarget(mode);
+
+    if (!this.isLookOnlyFocus()) {
+      if (document.pointerLockElement) document.exitPointerLock();
+    } else {
+      // Capture the cursor again as soon as the player is back to looking around
+      this.requestPointerLock();
+    }
+
+    if (mode === 'phone') {
+      this.state.telemetry.openedPhone += 1;
+      this.state.markPhoneRead();
+    } else if (mode === 'inspect_enclosure') {
+      this.state.telemetry.inspectedEnclosure += 1;
+      if (this.state.rewardSignalActive) {
+        this.state.showNarration(
+          'They are pushing straight through the high-potential strip. The outer cells are tearing apart just to reach the node.',
+          6.5,
+          'inspect-enclosure-harm',
+        );
+      }
+    } else if (mode === 'inspect_manuscript') {
+      this.state.telemetry.inspectedManuscript = true;
+      this.state.showNarration(
+        'Reviewer 2 missed the point of the assay. Still, the red ink looks louder at three in the morning.',
+        5.5,
+        'inspect-ms',
+      );
+    } else if (mode === 'inspect_badge') {
+      this.state.telemetry.inspectedBadge = true;
+      this.state.showNarration(
+        'May 31. Nine weeks left on the badge, and five people ahead of me on the board.',
+        5.0,
+        'inspect-badge',
+      );
+    } else if (mode === 'inspect_warning') {
+      this.state.telemetry.inspectedWarningLabel = true;
+      this.state.showNarration(
+        'Discharge unit before servicing. Nobody has serviced this bench since before I was hired.',
+        5.5,
+        'inspect-warning',
+      );
+    } else if (mode === 'inspect_whiteboard') {
+      this.state.telemetry.inspectedWhiteboard = true;
+      this.state.showNarration(
+        'Dr. Graham-Magill checks the overnight logs at eight. Either the number is one hundred or I pack my bench in May.',
+        6.0,
+        'inspect-wb',
+      );
+    } else if (mode === 'inspect_door') {
+      this.state.telemetry.inspectedDoor = true;
+      this.state.showNarration(
+        'The door is propped wide open. Nobody is keeping me in this chair except what happens if I leave it.',
+        6.0,
+        'inspect-door',
+      );
+    } else if (mode === 'inspect_trash') {
+      this.state.telemetry.inspectedTrash = true;
+      this.state.showNarration(
+        'Three rejected drafts and a lease renewal notice. Everything in this room has a May expiration date.',
+        5.5,
+        'inspect-trash',
+      );
+    }
+
+    this.syncUiOverlays();
+    this.refreshLookHint();
+  }
+
+  private activateObject(id: InteractId): void {
+    this.audio.unlock();
+
+    switch (id) {
+      case 'monitor':
+        this.audio.playUiTick(true);
+        this.setFocus('monitor');
+        break;
+      case 'phone':
+        this.audio.playUiTick(true);
+        this.setFocus('phone');
+        break;
+      case 'enclosure':
+        this.audio.playUiTick(true);
+        this.setFocus('inspect_enclosure');
+        break;
+      case 'manuscript':
+        this.audio.playUiTick(true);
+        this.setFocus('inspect_manuscript');
+        break;
+      case 'badge':
+        this.audio.playUiTick(true);
+        this.setFocus('inspect_badge');
+        break;
+      case 'warning_label':
+        this.audio.playUiTick(true);
+        this.setFocus('inspect_warning');
+        break;
+      case 'whiteboard':
+        this.audio.playUiTick(true);
+        this.setFocus('inspect_whiteboard');
+        break;
+      case 'hallway_door':
+        this.audio.playUiTick(true);
+        this.setFocus('inspect_door');
+        break;
+      case 'trash_bin':
+        this.audio.playUiTick(true);
+        this.setFocus('inspect_trash');
+        break;
+      case 'desk_lamp':
+        this.handleToggleDeskLamp();
+        break;
+      case 'centrifuge':
+        this.handleToggleCentrifuge();
+        break;
+      case 'radio':
+        this.handleToggleRadio();
+        break;
+      case 'coffee':
+        this.handleDrinkCoffee();
+        break;
+      case 'power_supply':
+        this.handleUnplugPowerSupply();
+        break;
+    }
+  }
+
+  private syncUiOverlays(): void {
+    const s = this.state;
+
+    this.titleOverlay.classList.toggle('hidden', s.phase !== 'title');
+    this.pauseOverlay.classList.toggle('hidden', !s.paused);
+    this.pausePhaseTag.textContent = s.phase.replace('_', ' ').toUpperCase();
+
+    const inLabPlay =
+      s.phase === 'calibration' ||
+      s.phase === 'prediction' ||
+      s.phase === 'autonomous_trial' ||
+      s.phase === 'crisis';
+
+    this.cornerControls.classList.toggle('hidden', !inLabPlay);
+    this.btnReturnRoom.classList.toggle('hidden', s.focus === 'room');
+
+    this.monitorOverlay.classList.toggle('hidden', !inLabPlay || s.focus !== 'monitor');
+    // The room-navigation hint does not apply while sitting at the screen
+    document.body.classList.toggle('is-monitor', inLabPlay && s.focus === 'monitor');
+    this.phoneOverlay.classList.toggle('hidden', !inLabPlay || s.focus !== 'phone');
+    // The whiteboard and the doorway are lean-in views of the 3D room itself: no panel for those
+    const isInspect =
+      s.focus === 'inspect_enclosure' ||
+      s.focus === 'inspect_manuscript' ||
+      s.focus === 'inspect_badge' ||
+      s.focus === 'inspect_warning' ||
+      s.focus === 'inspect_trash';
+    this.inspectOverlay.classList.toggle('hidden', !inLabPlay || !isInspect);
+
+    this.reticleLayer.classList.toggle('hidden', !inLabPlay || s.focus !== 'room' || s.paused);
+    this.afterlifeOverlay.classList.toggle('hidden', s.phase !== 'afterlife');
+
+    if (inLabPlay && s.focus === 'monitor') {
+      this.ui.renderMonitor();
+    } else if (inLabPlay && s.focus === 'phone') {
+      this.ui.renderPhone();
+    } else if (inLabPlay && isInspect) {
+      this.ui.renderInspection(s.focus);
+    }
+
+    if (inLabPlay && s.currentNarration && s.sessionElapsedSec < s.currentNarration.until) {
+      this.narrationBox.textContent = s.currentNarration.text;
+      this.narrationBox.classList.remove('hidden');
+    } else {
+      this.narrationBox.classList.add('hidden');
+    }
+  }
 }
