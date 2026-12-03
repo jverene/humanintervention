@@ -178,6 +178,71 @@ body,
   color: #edf3f8;
 }
 
+/* Subtle Corner Controls */
+#corner-controls {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 25;
+  display: flex;
+  gap: 8px;
+}
+
+.corner-btn {
+  background: rgba(16, 20, 26, 0.78);
+  border: 1px solid rgba(130, 145, 160, 0.24);
+  color: #b4c0cc;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.corner-btn:hover {
+  background: rgba(28, 36, 46, 0.92);
+  color: #eef4fa;
+}
+
+/* First-Person Internal Narration & Quiet Hint */
+#narration-layer {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: min(740px, 92vw);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+#narration-box {
+  background: rgba(10, 13, 17, 0.86);
+  border-left: 2px solid rgba(168, 184, 198, 0.45);
+  padding: 10px 16px;
+  font-size: 14.5px;
+  line-height: 1.52;
+  color: #dde4eb;
+  letter-spacing: 0.01em;
+  text-align: left;
+  width: 100%;
+  max-width: 680px;
+}
+
+#control-hint {
+  background: rgba(12, 16, 21, 0.74);
+  border: 1px solid rgba(130, 145, 160, 0.22);
+  padding: 5px 12px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #9ba8b5;
+  letter-spacing: 0.02em;
+}
+
 /* Overlays Base — bottom padding reserves a clear band for narration captions */
 .overlay-panel {
   position: fixed;
