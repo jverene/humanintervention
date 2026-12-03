@@ -179,6 +179,8 @@ export class LabScene {
 
   // Colony cellular simulation & interactive micro-probe state
   private cells: CellParticle[] = [];
+  private activeProbe: { x: number; y: number; strength: number; age: number } | null = null;
+  private glassRippleAge = 99;
 
   // Death sequence timers
   private deathAnimTime = 0;
@@ -256,6 +258,46 @@ export class LabScene {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
     this.afterlifeScene?.resize(width, height);
+  }
+
+  // ── Interactive Colony Hooks (synced live with the 400x microscope overlay) ─────────
+
+  getColonyCells(): readonly ColonyCellView[] {
+    return this.cells;
+  }
+
+  getActiveProbe(): { x: number; y: number; age: number } | null {
+    if (!this.activeProbe || this.activeProbe.age > 0.7) return null;
+    return { x: this.activeProbe.x, y: this.activeProbe.y, age: this.activeProbe.age };
+  }
+
+  getGlassRippleAge(): number {
+    return this.glassRippleAge;
+  }
+
+  triggerColonyProbe(nx: number, ny: number, repel = false): void {
+    const x = Math.max(0.1, Math.min(0.9, nx));
+    const y = Math.max(0.1, Math.min(0.9, ny));
+    this.activeProbe = { x, y, strength: repel ? -0.95 : 0.9, age: 0 };
+    for (const c of this.cells) {
+      const dx = x - c.x;
+      const dy = y - c.y;
+      const dist = Math.hypot(dx, dy) + 0.02;
+      if (dist < 0.38) {
+        const force = (1 - dist / 0.38) * (repel ? -0.26 : 0.22);
+        c.vx += (dx / dist) * force;
+        c.vy += (dy / dist) * force;
+      }
+    }
+  }
+
+  tapColonyGlass(): void {
+    this.glassRippleAge = 0;
+    for (const c of this.cells) {
+      const ang = Math.random() * Math.PI * 2;
+      c.vx += Math.cos(ang) * 0.24;
+      c.vy += Math.sin(ang) * 0.24;
+    }
   }
 
   private initColonyCells(): void {
@@ -2334,6 +2376,59 @@ export class LabScene {
     if (t >= 0.98 && !this.deathDoneFired) {
       this.deathDoneFired = true;
       this.onDeathCompleteCallback?.();
+    }
+  }
+
+  private updateColonySimulation(dt: number, state: GameState, pulseFlash: number): void {
+    if (this.activeProbe) {
+      this.activeProbe.age += dt;
+      if (this.activeProbe.age > 0.75) this.activeProbe = null;
+    }
+    this.glassRippleAge = Math.min(99, this.glassRippleAge + dt);
+
+    const centerX = state.rewardSignalActive ? 0.65 : state.phase === 'autonomous_trial' ? 0.48 : 0.38;
+    const centerY = 0.5;
+    const pullStrength = state.rewardSignalActive ? 1.6 : pulseFlash > 0.1 ? 1.2 : 0.7;
+
+    for (const c of this.cells) {
+      c.phase += dt * 1.9;
+      const spreadScale = state.rewardSignalActive ? 0.78 : 1.0;
+      const tx = centerX + c.offsetX * spreadScale + Math.cos(c.phase) * 0.025;
+      const ty = centerY + c.offsetY * spreadScale + Math.sin(c.phase * 1.1) * 0.025;
+
+      c.vx += (tx - c.x) * pullStrength * dt + (Math.random() - 0.5) * 0.045 * dt;
+      c.vy += (ty - c.y) * pullStrength * dt + (Math.random() - 0.5) * 0.045 * dt;
+
+      if (this.activeProbe) {
+        const dx = this.activeProbe.x - c.x;
+        const dy = this.activeProbe.y - c.y;
+        const dist = Math.hypot(dx, dy) + 0.02;
+        if (dist < 0.32) {
+          c.vx += (dx / dist) * this.activeProbe.strength * dt * 1.2;
+          c.vy += (dy / dist) * this.activeProbe.strength * dt * 1.2;
+        }
+      }
+
+      c.vx *= 0.92;
+      c.vy *= 0.92;
+      c.x += c.vx * dt * 2.4;
+      c.y += c.vy * dt * 2.4;
+
+      const cx = c.x - 0.5;
+      const cy = c.y - 0.5;
+      const rFromCenter = Math.hypot(cx, cy);
+      if (rFromCenter > 0.42) {
+        c.x = 0.5 + (cx / rFromCenter) * 0.42;
+        c.y = 0.5 + (cy / rFromCenter) * 0.42;
+        c.vx *= -0.4;
+        c.vy *= -0.4;
+      }
+
+      if (state.rewardSignalActive && c.x > 0.51 && c.x < 0.76 && (c.outer || c.x > 0.58)) {
+        c.integrity = Math.max(0.14, c.integrity - dt * 0.18);
+      } else if (!state.rewardSignalActive) {
+        c.integrity = Math.min(1, c.integrity + dt * 0.1);
+      }
     }
   }
 
