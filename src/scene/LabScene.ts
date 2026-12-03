@@ -83,6 +83,10 @@ export class LabScene {
   private flickerTimer = 4.2;
   private flickerBurst = 0;
   private onFlickerSound: (() => void) | null = null;
+
+  private centrifugeRotor!: THREE.Group;
+  private centrifugeLedMat!: THREE.MeshBasicMaterial;
+  private radioDialMat!: THREE.MeshBasicMaterial;
   private rain3D!: THREE.LineSegments;
   private rain3DPos!: Float32Array;
   private spaceNeedleBeaconMat!: THREE.MeshBasicMaterial;
@@ -784,6 +788,317 @@ export class LabScene {
     cityGroup.add(this.rain3D);
 
     this.labRoot.add(cityGroup);
+  }
+
+  private buildBenchAndClutter(): void {
+    const benchTopMat = new THREE.MeshStandardMaterial({ color: 0x202429, roughness: 0.62, metalness: 0.08 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x3b4047, roughness: 0.5, metalness: 0.6 });
+
+    // Chemical-resistant epoxy bench top with access notch revealing the power supply beneath the far bench
+    const benchTop = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.05, 1.15), benchTopMat);
+    benchTop.position.set(-0.51, 0.755, -0.22);
+    benchTop.receiveShadow = true;
+    benchTop.castShadow = true;
+    this.labRoot.add(benchTop);
+
+    const benchTopRear = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.675), benchTopMat);
+    benchTopRear.position.set(0.73, 0.755, -0.4575);
+    benchTopRear.receiveShadow = true;
+    benchTopRear.castShadow = true;
+    this.labRoot.add(benchTopRear);
+
+    const farBenchTop = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.05, 0.44), benchTopMat);
+    farBenchTop.position.set(1.38, 0.755, -0.58);
+    farBenchTop.receiveShadow = true;
+    farBenchTop.castShadow = true;
+    this.labRoot.add(farBenchTop);
+
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x16191d, roughness: 0.7 });
+    const notchEdgeX = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.054, 0.675), edgeMat);
+    notchEdgeX.position.set(0.5, 0.755, -0.12 + 0.3375);
+    this.labRoot.add(notchEdgeX);
+    const notchEdgeZ = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.054, 0.012), edgeMat);
+    notchEdgeZ.position.set(0.73, 0.755, -0.12);
+    this.labRoot.add(notchEdgeZ);
+
+    const legCoords: [number, number][] = [
+      [-1.48, -0.74],
+      [-1.48, 0.3],
+      [0.46, 0.3],
+      [0.92, -0.74],
+      [1.76, -0.74],
+      [1.76, 0.42],
+    ];
+    for (const [lx, lz] of legCoords) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.74, 0.05), steelMat);
+      leg.position.set(lx, 0.37, lz);
+      this.labRoot.add(leg);
+    }
+
+    // Left under-bench cabinet
+    const cabinet = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.66, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.65, metalness: 0.25 }),
+    );
+    cabinet.position.set(-1.08, 0.36, -0.24);
+    this.labRoot.add(cabinet);
+
+    // Lower equipment shelf beneath far bench
+    const lowerShelf = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.03, 0.96), steelMat);
+    lowerShelf.position.set(1.36, 0.36, -0.02);
+    lowerShelf.receiveShadow = true;
+    this.labRoot.add(lowerShelf);
+
+    // ── Articulated Desk Lamp (left-rear bench, Click to toggle warm task light) ────
+    const lampGroup = new THREE.Group();
+    lampGroup.position.set(-1.26, 0.78, -0.58);
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0x252b32, roughness: 0.45, metalness: 0.55 });
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.022, 18), lampMat);
+    lampBase.position.y = 0.011;
+    lampGroup.add(lampBase);
+    const arm1 = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.32, 10), lampMat);
+    arm1.position.set(0.05, 0.16, 0.03);
+    arm1.rotation.z = -0.32;
+    lampGroup.add(arm1);
+    const arm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.28, 10), lampMat);
+    arm2.position.set(0.2, 0.36, 0.14);
+    arm2.rotation.z = -1.1;
+    arm2.rotation.x = 0.45;
+    lampGroup.add(arm2);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.11, 18, 1, true), lampMat);
+    shade.position.set(0.32, 0.41, 0.24);
+    shade.rotation.z = 0.35;
+    shade.rotation.x = 0.22;
+    this.registerInteractable(shade, 'desk_lamp', 'click', 'Desk Lamp — Toggle Light', 'Click');
+    lampGroup.add(shade);
+    this.deskLampBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe6bd });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), this.deskLampBulbMat);
+    bulb.position.set(0.31, 0.38, 0.24);
+    lampGroup.add(bulb);
+    this.labRoot.add(lampGroup);
+
+    // ── Mini Bench Centrifuge (rounded dome lid, Click to spin up/down) ─────────────
+    const cfGroup = new THREE.Group();
+    cfGroup.position.set(-1.18, 0.78, 0.06);
+    const cfBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.105, 0.115, 0.11, 22),
+      new THREE.MeshStandardMaterial({ color: 0xbfc6cc, roughness: 0.42, metalness: 0.15 }),
+    );
+    cfBody.position.y = 0.055;
+    this.registerInteractable(cfBody, 'centrifuge', 'click', 'Mini Centrifuge — Toggle Rotor', 'Click');
+    cfGroup.add(cfBody);
+    const cfLid = new THREE.Mesh(
+      new THREE.SphereGeometry(0.102, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.46),
+      new THREE.MeshStandardMaterial({ color: 0x3b4956, transparent: true, opacity: 0.62, roughness: 0.18 }),
+    );
+    cfLid.position.y = 0.108;
+    cfGroup.add(cfLid);
+    this.centrifugeRotor = new THREE.Group();
+    this.centrifugeRotor.position.y = 0.118;
+    const rotorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.018, 14), steelMat);
+    this.centrifugeRotor.add(rotorHub);
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const tube = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.008, 0.006, 0.03, 8),
+        new THREE.MeshStandardMaterial({ color: 0xdce5ec, roughness: 0.3 }),
+      );
+      tube.position.set(Math.cos(ang) * 0.044, 0.014, Math.sin(ang) * 0.044);
+      this.centrifugeRotor.add(tube);
+    }
+    cfGroup.add(this.centrifugeRotor);
+    this.centrifugeLedMat = new THREE.MeshBasicMaterial({ color: 0x45505a });
+    const cfLed = new THREE.Mesh(new THREE.CircleGeometry(0.008, 10), this.centrifugeLedMat);
+    cfLed.position.set(0.06, 0.06, 0.098);
+    cfLed.rotation.y = 0.55;
+    cfGroup.add(cfLed);
+    this.labRoot.add(cfGroup);
+
+    // ── Compact Late-Night Seattle Weather Radio (Click to toggle quiet static) ─────
+    const radioGroup = new THREE.Group();
+    radioGroup.position.set(-1.12, 0.78, -0.32);
+    radioGroup.rotation.y = 0.42;
+    const radioBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.11, 0.09),
+      new THREE.MeshStandardMaterial({ color: 0x252a30, roughness: 0.62, metalness: 0.2 }),
+    );
+    radioBody.position.y = 0.055;
+    this.registerInteractable(radioBody, 'radio', 'click', 'NOAA Weather Radio — Toggle', 'Click');
+    radioGroup.add(radioBody);
+    this.radioDialMat = new THREE.MeshBasicMaterial({ color: 0x2c2924 });
+    const dial = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.032), this.radioDialMat);
+    dial.position.set(-0.025, 0.075, 0.046);
+    radioGroup.add(dial);
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.003, 0.24, 6), steelMat);
+    antenna.position.set(0.065, 0.2, -0.02);
+    antenna.rotation.z = -0.18;
+    radioGroup.add(antenna);
+    this.labRoot.add(radioGroup);
+
+    // ── Curved Optical Microscope beside the colony enclosure (less boxy!) ──────────
+    const scopeGroup = new THREE.Group();
+    scopeGroup.position.set(-0.96, 0.78, -0.14);
+    scopeGroup.rotation.y = 0.45;
+    const scopeMat = new THREE.MeshStandardMaterial({ color: 0xced4da, roughness: 0.45, metalness: 0.2 });
+    const scopeBase = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.025, 0.18), scopeMat);
+    scopeBase.position.y = 0.0125;
+    scopeGroup.add(scopeBase);
+    const scopeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.025, -0.06),
+      new THREE.Vector3(0, 0.14, -0.09),
+      new THREE.Vector3(0, 0.24, -0.02),
+    ]);
+    const scopeArm = new THREE.Mesh(new THREE.TubeGeometry(scopeCurve, 16, 0.016, 10, false), scopeMat);
+    scopeGroup.add(scopeArm);
+    const eyepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.09, 12), edgeMat);
+    eyepiece.position.set(0, 0.28, 0.02);
+    eyepiece.rotation.x = 0.55;
+    scopeGroup.add(eyepiece);
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.02, 12), edgeMat);
+    turret.position.set(0, 0.18, 0.01);
+    scopeGroup.add(turret);
+    this.labRoot.add(scopeGroup);
+
+    // Cold coffee mug (Hold E to drink — also clears fatigue!)
+    const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xc2c5c0, roughness: 0.35 });
+    const mugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.095, 20), ceramicMat);
+    mugBody.position.y = 0.048;
+    mugBody.castShadow = true;
+    this.mugGroup.add(mugBody);
+
+    const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.006, 8, 16, Math.PI), ceramicMat);
+    mugHandle.rotation.z = -Math.PI / 2;
+    mugHandle.position.set(0.042, 0.052, 0);
+    this.mugGroup.add(mugHandle);
+
+    const coffeeSurface = new THREE.Mesh(
+      new THREE.CircleGeometry(0.037, 18),
+      new THREE.MeshStandardMaterial({ color: 0x1a110b, roughness: 0.15, metalness: 0.1 }),
+    );
+    coffeeSurface.rotation.x = -Math.PI / 2;
+    coffeeSurface.position.y = 0.084;
+    this.mugCoffeeSurface = coffeeSurface;
+    this.mugGroup.add(coffeeSurface);
+
+    const coaster = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.004, 18),
+      new THREE.MeshStandardMaterial({ color: 0x8e887e, roughness: 0.9 }),
+    );
+    coaster.position.y = 0.002;
+    this.mugGroup.add(coaster);
+
+    this.mugGroup.position.copy(this.mugBasePos);
+    this.registerInteractable(mugBody, 'coffee', 'hold_e', 'Cold Coffee — Drink (Stay Awake)', 'Hold E');
+    this.labRoot.add(this.mugGroup);
+
+    // Returned manuscript draft (Click to inspect)
+    const msCanvas = document.createElement('canvas');
+    msCanvas.width = 512;
+    msCanvas.height = 640;
+    const mctx = msCanvas.getContext('2d')!;
+    mctx.fillStyle = '#e5e4df';
+    mctx.fillRect(0, 0, 512, 640);
+    mctx.fillStyle = '#1e2228';
+    mctx.font = '700 22px Georgia, serif';
+    mctx.fillText('JOURNAL OF BIO-AUTOMATION', 42, 66);
+    mctx.font = '600 17px Georgia, serif';
+    mctx.fillText('MANUSCRIPT DECISION: RETURNED', 42, 102);
+    mctx.fillStyle = '#3c424b';
+    mctx.font = '400 14px Georgia, serif';
+    mctx.fillText('Title: Adaptive Potential Fields in Microbial C-44', 42, 146);
+    mctx.fillText('Author: J. Mercer (Postdoctoral Fellow, Lab 4B)', 42, 170);
+    mctx.fillRect(42, 192, 428, 2);
+    for (let i = 0; i < 11; i++) {
+      mctx.fillStyle = '#6c727a';
+      mctx.fillRect(42, 222 + i * 26, 360 + ((i * 53) % 65), 6);
+    }
+    mctx.save();
+    mctx.translate(295, 130);
+    mctx.rotate(-0.14);
+    mctx.strokeStyle = '#9e2e2b';
+    mctx.lineWidth = 4;
+    mctx.strokeRect(-86, -24, 188, 46);
+    mctx.fillStyle = '#9e2e2b';
+    mctx.font = '700 22px ui-monospace, monospace';
+    mctx.fillText('MAJOR REVISION', -74, 7);
+    mctx.restore();
+    mctx.fillStyle = '#9e2e2b';
+    mctx.font = 'italic 16px Georgia, serif';
+    mctx.fillText('Reviewer 2: Unclear whether convergence reflects', 42, 535);
+    mctx.fillText('organism adaptation or operator field bias.', 42, 558);
+
+    const msTex = new THREE.CanvasTexture(msCanvas);
+    msTex.colorSpace = THREE.SRGBColorSpace;
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xd0cfc8, roughness: 0.9 });
+    const paperStack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.014, 0.28),
+      [paperMat, paperMat, new THREE.MeshStandardMaterial({ map: msTex, roughness: 0.88 }), paperMat, paperMat, paperMat],
+    );
+    paperStack.position.set(0.76, 0.788, -0.42);
+    paperStack.rotation.y = -0.18;
+    paperStack.receiveShadow = true;
+    paperStack.castShadow = true;
+    this.registerInteractable(paperStack, 'manuscript', 'click', 'Returned Manuscript Draft — Read', 'Click');
+    this.labRoot.add(paperStack);
+
+    // Jude's access badge on lanyard
+    const badgeCanvas = document.createElement('canvas');
+    badgeCanvas.width = 256;
+    badgeCanvas.height = 384;
+    const bctx = badgeCanvas.getContext('2d')!;
+    bctx.fillStyle = '#e7eaee';
+    bctx.fillRect(0, 0, 256, 384);
+    bctx.fillStyle = '#1f2833';
+    bctx.fillRect(0, 0, 256, 76);
+    bctx.fillStyle = '#dce3ea';
+    bctx.font = '700 16px ui-sans-serif, sans-serif';
+    bctx.fillText('VERIDIAN BIO', 22, 42);
+    bctx.fillStyle = '#8b99a8';
+    bctx.font = '500 11px ui-monospace, monospace';
+    bctx.fillText('SEATTLE FACILITY · 4B', 22, 62);
+    bctx.fillStyle = '#c4ccd4';
+    bctx.fillRect(68, 98, 120, 124);
+    bctx.fillStyle = '#6f7985';
+    bctx.beginPath();
+    bctx.arc(128, 144, 24, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.fillRect(92, 174, 72, 48);
+    bctx.fillStyle = '#181e24';
+    bctx.font = '700 20px ui-sans-serif, sans-serif';
+    bctx.fillText('J. MERCER', 24, 260);
+    bctx.fillStyle = '#47515c';
+    bctx.font = '500 13px ui-monospace, monospace';
+    bctx.fillText('POSTDOC FELLOW #409', 24, 286);
+    bctx.fillStyle = '#8f2e2b';
+    bctx.font = '700 13px ui-monospace, monospace';
+    bctx.fillText('CONTRACT EXP: 05/31', 24, 326);
+    bctx.fillStyle = '#222';
+    for (let i = 0; i < 24; i++) bctx.fillRect(24 + i * 8, 344, i % 3 === 0 ? 4 : 2, 22);
+
+    const badgeTex = new THREE.CanvasTexture(badgeCanvas);
+    badgeTex.colorSpace = THREE.SRGBColorSpace;
+    const badgeMat = new THREE.MeshStandardMaterial({ color: 0xdde0e4 });
+    const badgeMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.068, 0.004, 0.102),
+      [badgeMat, badgeMat, new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.45 }), badgeMat, badgeMat, badgeMat],
+    );
+    badgeMesh.position.set(0.6, 0.784, -0.68);
+    badgeMesh.rotation.y = 0.28;
+    this.registerInteractable(badgeMesh, 'badge', 'click', 'Jude’s Access Badge — Inspect', 'Click');
+    this.labRoot.add(badgeMesh);
+
+    const lanyardCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.59, 0.785, -0.735),
+      new THREE.Vector3(0.65, 0.784, -0.775),
+      new THREE.Vector3(0.72, 0.784, -0.72),
+      new THREE.Vector3(0.71, 0.784, -0.63),
+      new THREE.Vector3(0.64, 0.784, -0.6),
+    ]);
+    const lanyard = new THREE.Mesh(
+      new THREE.TubeGeometry(lanyardCurve, 32, 0.0045, 6, false),
+      new THREE.MeshStandardMaterial({ color: 0x1c2530, roughness: 0.88 }),
+    );
+    this.labRoot.add(lanyard);
   }
 
   private redrawRainWindow(dt: number): void {
