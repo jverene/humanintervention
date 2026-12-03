@@ -813,6 +813,111 @@ class HumanInterventionGame {
     this.state.recordLenaReply(reply);
   }
 
+  private handleUnplugPowerSupply(): void {
+    const s = this.state;
+    if (s.phase === 'death_unplug' || s.phase === 'death_breakout' || s.phase === 'afterlife') {
+      return;
+    }
+
+    const isEarly = s.phase === 'calibration' || s.phase === 'prediction' || !s.rewardSignalActive;
+    const timing =
+      s.phase === 'calibration'
+        ? 'early_calibration'
+        : s.phase === 'prediction'
+          ? 'early_prediction'
+          : s.phase === 'autonomous_trial'
+            ? 'mid_trial'
+            : 'crisis';
+
+    if (document.pointerLockElement) document.exitPointerLock();
+
+    s.triggerDeath(isEarly ? 'unplug_early' : 'unplug_late', timing);
+    this.clearFatigueVisuals();
+    this.updateControlHint('');
+    this.narrationBox.classList.add('hidden');
+    this.syncUiOverlays();
+
+    this.lab.startUnplugPull(
+      () => {
+        this.audio.playUnplugStaplerSnap();
+        this.transitionFlash.className = 'flash-white';
+      },
+      () => {
+        this.transitionFlash.className = 'cut-black';
+        this.scheduleTransition(260, () => {
+          this.enterAfterlife();
+        });
+      },
+    );
+  }
+
+  private beginBreakoutDeath(route: 'breakout_pulse' | 'breakout_delay'): void {
+    const s = this.state;
+    if (s.phase === 'death_unplug' || s.phase === 'death_breakout' || s.phase === 'afterlife') {
+      return;
+    }
+
+    if (document.pointerLockElement) document.exitPointerLock();
+
+    s.triggerDeath(route, 'crisis');
+    this.clearFatigueVisuals();
+    this.updateControlHint('');
+    this.narrationBox.classList.add('hidden');
+    this.syncUiOverlays();
+
+    this.audio.playBreakoutSequence();
+    this.lab.startBreakoutDeathSequence(
+      () => {
+        this.transitionFlash.className = 'cut-black';
+      },
+      () => {
+        this.scheduleTransition(380, () => {
+          this.enterAfterlife();
+        });
+      },
+    );
+  }
+
+  private restartGame(toTitle: boolean): void {
+    this.clearAllTimers();
+    if (document.pointerLockElement) document.exitPointerLock();
+
+    this.eKeyDown = false;
+    this.holdProgress = 0;
+    this.holdTargetId = null;
+    this.afterlife = null;
+    this.afterlifeChosen = null;
+    this.afterlifeStage = 'choices';
+    this.afterlifeTimer = 0;
+    this.afterlifeCaption = '';
+    this.afterlifeNote = '';
+    this.afterlifeEndShown = false;
+    this.blinkTimer = 4.5;
+    this.blinkPhase = -1;
+    this.heavyBlinkActive = false;
+    this.fatigueNodTimer = 19.0;
+    this.clearFatigueVisuals();
+
+    this.transitionFlash.className = 'hidden';
+    this.lab.resetForRestart();
+    this.audio.resetForRestart();
+    this.ui.resetLocalUi();
+    this.state.reset(toTitle);
+
+    if (!toTitle) {
+      this.beginSession();
+    } else {
+      this.updateControlHint('');
+      this.syncUiOverlays();
+    }
+  }
+
+  private clearFatigueVisuals(): void {
+    this.eyelidTop.style.transform = 'translateY(-102%)';
+    this.eyelidBottom.style.transform = 'translateY(102%)';
+    this.fatigueVignette.style.opacity = '0';
+  }
+
   private updateControlHint(text: string): void {
     if (!text) {
       this.controlHint.classList.add('hidden');
