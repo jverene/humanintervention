@@ -241,6 +241,62 @@ export class WorkstationUI {
     });
   }
 
+  private bindInspectDelegation(): void {
+    this.inspectBody.addEventListener('click', (ev) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+
+      const modeBtn = target.closest('[data-colony-mode]') as HTMLElement | null;
+      if (modeBtn) {
+        this.cb.onUiClickSound();
+        this.colonyMode = (modeBtn.dataset.colonyMode as '400x' | '100x' | 'phase') ?? '400x';
+        this.inspectBody.querySelectorAll('[data-colony-mode]').forEach((b) => {
+          b.classList.toggle('primary', (b as HTMLElement).dataset.colonyMode === this.colonyMode);
+        });
+        return;
+      }
+
+      const toolBtn = target.closest('[data-colony-tool]') as HTMLElement | null;
+      if (toolBtn) {
+        this.cb.onUiClickSound();
+        this.colonyTool = (toolBtn.dataset.colonyTool as 'attract' | 'repel') ?? 'attract';
+        this.inspectBody.querySelectorAll('[data-colony-tool]').forEach((b) => {
+          b.classList.toggle('primary', (b as HTMLElement).dataset.colonyTool === this.colonyTool);
+        });
+        return;
+      }
+
+      const tapBtn = target.closest('[data-colony-tap]') as HTMLElement | null;
+      if (tapBtn) {
+        this.cb.onColonyTapGlass();
+      }
+    });
+
+    const fireProbeFromEvent = (ev: MouseEvent) => {
+      if (!this.colonyCanvasEl) return;
+      const rect = this.colonyCanvasEl.getBoundingClientRect();
+      const nx = (ev.clientX - rect.left) / Math.max(1, rect.width);
+      const ny = (ev.clientY - rect.top) / Math.max(1, rect.height);
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+      this.cb.onColonyProbe(nx, ny, this.colonyTool === 'repel');
+    };
+
+    this.inspectBody.addEventListener('mousedown', (ev) => {
+      if (ev.target === this.colonyCanvasEl) {
+        this.colonyDragging = true;
+        fireProbeFromEvent(ev);
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      this.colonyDragging = false;
+    });
+    this.inspectBody.addEventListener('mousemove', (ev) => {
+      if (this.colonyDragging && ev.target === this.colonyCanvasEl) {
+        fireProbeFromEvent(ev);
+      }
+    });
+  }
+
   // ── GTA-Style Realistic Multi-App Smartphone ─────────────────────────────────────────
 
   renderPhone(): void {
