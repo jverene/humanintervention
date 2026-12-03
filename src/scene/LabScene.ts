@@ -186,7 +186,12 @@ export class LabScene {
   // Hold-E reach toward the power supply
   private reachActive = false;
   private reachProgress = 0;
+
+  // Canvas redraw throttling
+  private dynamicTexTimer = 1;
   private rainTimer = 1;
+  private monitorDirtyKey = '';
+  private phoneDirtyKey = '';
 
   private initColonyCells(): void {
     this.cells = [];
@@ -1894,12 +1899,240 @@ export class LabScene {
     this.afterlifeScene.enter();
   }
 
+  update(dt: number, state: GameState): void {
+    const safeDt = Math.min(0.05, dt);
+    this.breathPhase += safeDt;
+
+    if (this.afterlifeRoot.visible) {
+      // Weighted subtle head motion in the pitch-black afterlife
+      const damp = 1 - Math.exp(-8.5 * safeDt);
+      this.yaw += (this.desiredYaw - this.yaw) * damp;
+      this.pitch += (this.desiredPitch - this.pitch) * damp;
+      // The whole body drifts a little, as if the floor were no longer quite there
+      this.camera.position.set(
+        this.camPos.x + Math.sin(this.breathPhase * 0.31) * 0.02,
+        this.camPos.y + Math.sin(this.breathPhase * 0.57) * 0.014,
+        this.camPos.z,
+      );
+      this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.breathPhase * 0.23) * 0.012, 'YXZ');
+      this.afterlifeHands.position.y = Math.sin(this.breathPhase * 0.9) * 0.004;
+      this.afterlifeScene.update(safeDt, this.yaw);
+      return;
+    }
+
+    if (this.deathPhaseActive === 'unplug') {
+      this.updateUnplugPullAnim(safeDt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.deathPhaseActive === 'breakout') {
+      this.updateBreakoutDeathAnim(safeDt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    const pulseAge = state.sessionElapsedSec - state.lastPulseVisualAt;
+    const pulseFlash = pulseAge >= 0 && pulseAge < 0.65 ? Math.sin((1 - pulseAge / 0.65) * Math.PI) : 0;
+
+    if (this.reachActive) {
+      this.updateAmbientActors(safeDt, state, pulseFlash);
+      this.updateDynamicTextures(safeDt, state, pulseFlash);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    // ── Human Head Inertia & Neck-Pivot Parallax ─────────────────────────────────────
+    const prevYaw = this.yaw;
+    const targetY = this.focusYaw ?? this.desiredYaw;
+    const targetP = this.focusPitch ?? this.desiredPitch;
+
+    // Exponentially damped head turn (gives realistic human mass instead of snapping 1:1 to mouse)
+    const headDamp = this.focusYaw !== null ? 1 - Math.exp(-7.5 * safeDt) : 1 - Math.exp(-10.5 * safeDt);
+    this.yaw += (targetY - this.yaw) * headDamp;
+    this.pitch += (targetP - this.pitch) * headDamp;
+
+    // Peeking from the doorway: turning toward either stretch of corridor leans the body out past the frame
+    let peekRoll = 0;
+    if (state.focus === 'inspect_door' && this.focusYaw === null) {
+      const off = Math.atan2(Math.sin(this.yaw - Math.PI), Math.cos(this.yaw - Math.PI)); // > 0 = turned left
+      const a = Math.abs(off);
+      const amt = smooth01((a - 0.2) / 0.8) * (1 - smooth01((a - 1.9) / 0.7));
+      this.peekLean += ((off >= 0 ? amt : -amt) - this.peekLean) * (1 - Math.exp(-5 * safeDt));
+      this.targetPos.copy(PEEK_REST).lerp(this.peekLean >= 0 ? PEEK_LEFT : PEEK_RIGHT, Math.abs(this.peekLean));
+      peekRoll = this.peekLean * 0.17;
+    }
+
+    // Subtle organic roll tilt when turning the head quickly
+    this.yawVel = (this.yaw - prevYaw) / Math.max(0.001, safeDt);
+    const targetRoll = Math.max(-0.042, Math.min(0.042, -this.yawVel * 0.014));
+    this.headRoll += (targetRoll - this.headRoll) * (1 - Math.exp(-9.0 * safeDt));
+
+    // Neck-pivot parallax: eyes sit slightly forward of the chair swivel spine + subtle tired breathing sway
+    this.camPos.lerp(this.targetPos, 1 - Math.exp(-6.5 * safeDt));
+    const neckRadius = state.focus === 'room' ? 0.095 : 0.015;
+    const breathY = Math.sin(this.breathPhase * 1.15) * (0.0045 + state.fatigueLevel * 0.004);
+    const breathX = Math.cos(this.breathPhase * 0.55) * 0.003;
+    const fatigueDrop = state.focus === 'room' ? -state.fatigueLevel * 0.018 : 0;
+
+    this.camera.position.set(
+      this.camPos.x - Math.sin(this.yaw) * neckRadius + breathX,
+      this.camPos.y + Math.sin(this.pitch) * (neckRadius * 0.55) + breathY + fatigueDrop,
+      this.camPos.z - Math.cos(this.yaw) * neckRadius + neckRadius,
+    );
+    this.camera.rotation.set(this.pitch, this.yaw, this.headRoll + peekRoll, 'YXZ');
+
+    // Jude's hands stay with the chair while he is standing in the doorway
+    const seated = state.focus !== 'inspect_door';
+    this.leftHandGroup.visible = seated;
+    this.rightHandGroup.visible = seated;
+
+    const pull = state.handsPulledBack ? 1 : 0;
+    const k = Math.min(1, safeDt * 5);
+    this.poseHand(this.leftHandGroup, HAND_REST_LEFT, pull, k);
+    this.poseHand(this.rightHandGroup, HAND_REST_RIGHT, pull, k);
+
+    this.updateAmbientActors(safeDt, state, pulseFlash);
+    this.updateDynamicTextures(safeDt, state, pulseFlash);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
   private poseHand(hand: THREE.Group, rest: THREE.Vector3, pull: number, k: number): void {
     tmpVec.copy(rest);
     if (pull) tmpVec.add(HAND_PULLED_OFFSET);
     hand.position.lerp(tmpVec, k);
     hand.rotation.x += ((pull ? HAND_PULLED_PITCH : HAND_REST_PITCH) - hand.rotation.x) * k;
     hand.rotation.y += (0 - hand.rotation.y) * k;
+  }
+
+  private updateAmbientActors(dt: number, state: GameState, pulseFlash: number): void {
+    // Desk lamp lighting
+    this.deskLampLight.intensity = state.deskLampOn ? 0.95 : 0;
+    this.deskLampBulbMat.color.setHex(state.deskLampOn ? 0xffe6bd : 0x2d3238);
+
+    // Centrifuge rotor spin
+    if (state.centrifugeSpinning) {
+      this.centrifugeRotor.rotation.y += dt * 22;
+      this.centrifugeLedMat.color.setHex(0x6ec488);
+    } else {
+      this.centrifugeLedMat.color.setHex(0x45505a);
+    }
+
+    // Weather radio amber dial glow
+    this.radioDialMat.color.setHex(state.radioOn ? 0xd8a65a : 0x2c2924);
+
+    // Subtle Space Needle red aviation beacon pulse
+    const beaconPulse = Math.sin(this.breathPhase * 2.1) > 0.25 ? 0xd94e45 : 0x451b18;
+    this.spaceNeedleBeaconMat.color.setHex(beaconPulse);
+
+    // 3D falling Seattle rain outside window
+    const arr = this.rain3DPos;
+    for (let i = 0; i < arr.length; i += 6) {
+      const fall = 3.2 * dt;
+      arr[i + 1] -= fall;
+      arr[i + 4] -= fall;
+      if (arr[i + 1] < -0.3) {
+        const ny = 3.1 + Math.random() * 0.6;
+        const len = 0.14 + Math.random() * 0.18;
+        arr[i + 1] = ny;
+        arr[i + 4] = ny - len;
+      }
+    }
+    this.rain3D.geometry.attributes.position.needsUpdate = true;
+
+    // Realistic intermittent fluorescent ballast flicker (hallway + rare brief lab dip)
+    this.flickerTimer -= dt;
+    if (this.flickerTimer <= 0) {
+      this.flickerBurst = 0.35 + Math.random() * 0.45;
+      this.flickerTimer = 6.5 + Math.random() * 9.5;
+      if (state.phase !== 'title' && !state.paused) {
+        this.onFlickerSound?.();
+      }
+    }
+    if (this.flickerBurst > 0) {
+      this.flickerBurst = Math.max(0, this.flickerBurst - dt);
+      const sputter = Math.sin(this.flickerBurst * 85) > 0 ? 0.28 : 1.0;
+      this.hallwayLight.intensity = 3.4 * sputter;
+      this.hallwayTubeMat.color.setHex(sputter < 0.5 ? 0x526370 : 0xd3e6f2);
+      const labDip = this.flickerBurst > 0.28 && sputter < 0.5 ? 0.86 : 1.0;
+      this.ceilingLight.intensity = 3.3 * labDip;
+      this.ceilingTrofferMat.color.setHex(labDip < 0.95 ? 0xa3b3c2 : 0xcbd7e2);
+    } else {
+      this.hallwayLight.intensity = 3.4;
+      this.hallwayTubeMat.color.setHex(0xd3e6f2);
+      this.ceilingLight.intensity = 3.3;
+      this.ceilingTrofferMat.color.setHex(0xcbd7e2);
+    }
+
+    // Phone vibration jitter
+    if (state.sessionElapsedSec < state.phoneVibrateUntil) {
+      const jitter = Math.sin(state.sessionElapsedSec * 90) * 0.003;
+      this.phoneGroup.position.set(this.phoneBasePos.x + jitter, this.phoneBasePos.y, this.phoneBasePos.z + jitter * 0.6);
+      this.phoneGroup.rotation.z = jitter * 0.8;
+    } else {
+      this.phoneGroup.position.copy(this.phoneBasePos);
+      this.phoneGroup.rotation.z = 0;
+    }
+
+    // Cold coffee sip animation
+    if (this.mugSipAnim > 0) {
+      this.mugSipAnim = Math.max(0, this.mugSipAnim - dt * 0.85);
+      const lift = Math.sin(this.mugSipAnim * Math.PI);
+      this.mugGroup.position.set(
+        this.mugBasePos.x - lift * 0.2,
+        this.mugBasePos.y + lift * 0.3,
+        this.mugBasePos.z + lift * 0.38,
+      );
+      this.mugGroup.rotation.x = lift * 0.42;
+    } else {
+      this.mugGroup.position.copy(this.mugBasePos);
+      this.mugGroup.rotation.x = 0;
+    }
+
+    this.dishLight.intensity = 0.42 + pulseFlash * 1.15;
+    this.updateColonySimulation(dt, state, pulseFlash);
+  }
+
+  private updateDynamicTextures(dt: number, state: GameState, pulseFlash: number): void {
+    this.dynamicTexTimer += dt;
+    const redrawInterval = this.quality === 'low' ? 0.24 : 0.13;
+    if (this.dynamicTexTimer >= redrawInterval) {
+      this.dynamicTexTimer = 0;
+      this.redrawDishTexture(state, pulseFlash);
+      this.redrawMagnifiedTexture(state, pulseFlash);
+
+      const clockStr = state.getLabClockString();
+      const monKey = [
+        state.phase, state.activeTab, state.openTabs.join(','), state.certificationPct.toFixed(1),
+        state.colonyComplianceScore.toFixed(1), Math.round(state.colonyIntegrity),
+        state.currentParams.durationMs, state.currentParams.intervalSec, state.currentParams.intensityMv,
+        state.rewardSignalActive, state.operatorWarningVisible, state.operatorWarningMinimized,
+        state.inactivityDisplayVisible, state.predictedPulse?.visible ?? false, clockStr,
+        state.calibrationPulsesDone, state.pulseOnCooldown, state.finalPulseArmed, Math.round(state.finalPulseCharge * 20),
+      ].join('|');
+      if (monKey !== this.monitorDirtyKey) {
+        this.monitorDirtyKey = monKey;
+        this.redrawMonitorTexture(state);
+      }
+
+      const phoneKey = `${clockStr}|${state.phoneMessages.length}|${state.phoneUnreadCount}`;
+      if (phoneKey !== this.phoneDirtyKey) {
+        this.phoneDirtyKey = phoneKey;
+        this.redrawPhoneTexture(state);
+      }
+
+      if (clockStr !== this.lastClockStr) {
+        this.lastClockStr = clockStr;
+        this.updateWallClock(clockStr);
+      }
+    }
+
+    this.rainTimer += dt;
+    if (this.rainTimer >= (this.quality === 'low' ? 0.18 : 0.09)) {
+      this.redrawRainWindow(this.rainTimer);
+      this.rainTimer = 0;
+    }
   }
 
   private updateUnplugPullAnim(dt: number): void {
