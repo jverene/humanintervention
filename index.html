@@ -70,6 +70,79 @@
       <!-- Death Flash / Cut-to-Black Transition Layer -->
       <div id="transition-flash" class="hidden"></div>
 
+      <!-- Afterlife Interface (Pitch Black, Stark Minimal Text) -->
+      <div id="afterlife-overlay" class="hidden">
+        <div id="afterlife-transcript"></div>
+        <div id="afterlife-choices"></div>
+        <div id="afterlife-end-actions" class="hidden">
+          <button id="btn-afterlife-restart" class="afterlife-btn" type="button">Restart</button>
+          <button id="btn-afterlife-title" class="afterlife-btn" type="button">Return to Title</button>
+        </div>
+      </div>
+
+      <!-- Title Screen -->
+      <div id="title-overlay">
+        <div class="title-inner">
+          <div class="title-meta">SEATTLE · LAB 4B · 03:12 AM</div>
+          <h1 class="title-heading">HUMAN INTERVENTION</h1>
+          <div class="title-sub">OBJECTIVE SYSTEMS. FAIRER OUTCOMES.</div>
+          <div class="title-prompt">Press Space or Click to Begin</div>
+        </div>
+      </div>
+
+      <!-- Pause / Settings / Controls Menu -->
+      <div id="pause-overlay" class="hidden" role="dialog" aria-label="Pause Menu">
+        <div class="pause-panel">
+          <div class="pause-header">
+            <h2>HUMAN INTERVENTION</h2>
+            <span class="pause-phase-tag" id="pause-phase-tag">PAUSED</span>
+          </div>
+
+          <div class="pause-actions">
+            <button id="btn-resume" class="pause-btn primary" type="button">Resume Session</button>
+            <button id="btn-restart" class="pause-btn" type="button">Restart from 03:12</button>
+            <button id="btn-to-title" class="pause-btn" type="button">Return to Title</button>
+          </div>
+
+          <div class="pause-section">
+            <h3>Settings</h3>
+            <label class="setting-row">
+              <span>Master Audio</span>
+              <input id="setting-volume" type="range" min="0" max="100" value="75" />
+              <span id="setting-volume-val">75%</span>
+            </label>
+            <label class="setting-row">
+              <span>Mute Audio [M]</span>
+              <input id="setting-mute" type="checkbox" />
+            </label>
+            <label class="setting-row">
+              <span>Mouse Look Sensitivity</span>
+              <input id="setting-sensitivity" type="range" min="30" max="180" value="100" />
+              <span id="setting-sensitivity-val">1.0x</span>
+            </label>
+            <label class="setting-row">
+              <span>Render Quality</span>
+              <select id="setting-quality">
+                <option value="high">High (Standard Desktop)</option>
+                <option value="low">Low (Performance — Crisp Text)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="pause-section">
+            <h3>Controls</h3>
+            <ul class="controls-list">
+              <li><strong>Mouse</strong> — Look around seated workstation</li>
+              <li><strong>Left Click</strong> — Operate monitor, phone, tabs, pulses, and dialogue</li>
+              <li><strong>Hold E</strong> — Interact with phone, coffee, colony enclosure, and power supply</li>
+              <li><strong>Enter</strong> — Send queued electrical pulse</li>
+              <li><strong>Tab</strong> — Step back from monitor / phone / inspection</li>
+              <li><strong>M</strong> — Mute / unmute audio</li>
+              <li><strong>Esc</strong> — Pause, settings, and restart</li>
+            </ul>
+          </div>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
