@@ -44,6 +44,18 @@
         <button id="btn-pause-trigger" class="corner-btn" type="button" title="Menu [Esc]">Menu</button>
       </div>
 
+      <!-- Interactive Phone Interface -->
+      <div id="phone-overlay" class="overlay-panel hidden" role="dialog" aria-label="Jude's Phone">
+        <div class="phone-frame">
+          <div class="phone-status-bar">
+            <span id="phone-clock">3:12 AM</span>
+            <span class="phone-carrier">5G · SEATTLE</span>
+          </div>
+          <div id="phone-screen-root" class="phone-screen"></div>
+          <button id="btn-close-phone" class="phone-home-bar" type="button">Put Phone Down [Tab]</button>
+        </div>
+      </div>
+
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
