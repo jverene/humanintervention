@@ -1710,6 +1710,107 @@ export class LabScene {
     this.afterlifeRoot.add(this.afterlifeHands);
   }
 
+  private registerInteractable(
+    obj: THREE.Object3D,
+    id: InteractId,
+    mode: 'click' | 'hold_e',
+    label: string,
+    keyHint: string,
+  ): void {
+    obj.userData.interact = { id, mode, label, keyHint } satisfies RaycastTarget;
+    this.interactMeshes.push(obj);
+  }
+
+  aimAt(yaw: number, pitch: number): void {
+    this.desiredYaw = yaw;
+    this.desiredPitch = Math.max(-1.05, Math.min(0.68, pitch));
+    this.focusYaw = null;
+    this.focusPitch = null;
+  }
+
+  /**
+   * 360° unclamped yaw with smooth human head inertia & parallax!
+   * Updates desired target orientation; actual camera smoothly catches up with weighted damping & subtle turn roll.
+   */
+  applyLookDelta(dx: number, dy: number, sensitivity: number): void {
+    if (this.deathPhaseActive !== 'none' || this.reachActive) return;
+    const scale = 0.0023 * sensitivity;
+    this.desiredYaw -= dx * scale; // Full 360° swivel — completely unclamped!
+    // In the void there is as much overhead as there is below the chair
+    const maxPitch = this.afterlifeRoot.visible ? 1.25 : 0.68;
+    this.desiredPitch = Math.max(-1.05, Math.min(maxPitch, this.desiredPitch - dy * scale));
+    this.focusYaw = null;
+    this.focusPitch = null;
+  }
+
+  setFocusTarget(focus: FocusMode): void {
+    if (this.deathPhaseActive !== 'none' || this.reachActive) return;
+    if (focus !== 'room' && this.savedRoomYaw === null) {
+      this.savedRoomYaw = this.desiredYaw;
+      this.savedRoomPitch = this.desiredPitch;
+    }
+
+    // Shortest-angle turn helper when snapping to a desk object from anywhere in 360°
+    const nearestAngle = (target: number) => {
+      const diff = Math.atan2(Math.sin(target - this.yaw), Math.cos(target - this.yaw));
+      return this.yaw + diff;
+    };
+
+    if (focus === 'monitor') {
+      this.targetPos.set(0, 1.15, 0.25);
+      this.focusYaw = nearestAngle(0);
+      this.focusPitch = -0.04;
+    } else if (focus === 'phone') {
+      this.targetPos.set(0.28, 1.12, 0.36);
+      this.focusYaw = nearestAngle(-0.3);
+      this.focusPitch = -0.74;
+    } else if (focus === 'inspect_enclosure') {
+      this.targetPos.set(-0.4, 1.14, 0.26);
+      this.focusYaw = nearestAngle(0.55);
+      this.focusPitch = -0.46;
+    } else if (focus === 'inspect_manuscript') {
+      this.targetPos.set(0.5, 1.16, 0.24);
+      this.focusYaw = nearestAngle(-0.5);
+      this.focusPitch = -0.6;
+    } else if (focus === 'inspect_badge') {
+      this.targetPos.set(0.4, 1.14, 0.26);
+      this.focusYaw = nearestAngle(-0.4);
+      this.focusPitch = -0.62;
+    } else if (focus === 'inspect_warning') {
+      this.targetPos.copy(REACH_CAM_POS);
+      this.focusYaw = nearestAngle(-1.045);
+      this.focusPitch = -0.527;
+    } else if (focus === 'inspect_trash') {
+      this.targetPos.set(0.32, 1.18, 0.85);
+      this.focusYaw = nearestAngle(-2.25);
+      this.focusPitch = -0.68;
+    } else {
+      this.targetPos.copy(BASE_POS);
+      if (this.savedRoomYaw !== null) {
+        this.desiredYaw = this.savedRoomYaw;
+        this.desiredPitch = this.savedRoomPitch ?? -0.16;
+      }
+      this.focusYaw = null;
+      this.focusPitch = null;
+      this.savedRoomYaw = null;
+      this.savedRoomPitch = null;
+    }
+  }
+
+  raycastFromNdc(ndcX = 0, ndcY = 0): RaycastTarget | null {
+    if (this.afterlifeRoot.visible || this.deathPhaseActive !== 'none' || this.reachActive) return null;
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const hits = this.raycaster.intersectObjects(this.interactMeshes, false);
+    if (hits.length === 0) return null;
+    if (hits[0].distance > 4.2) return null;
+    return (hits[0].object.userData.interact as RaycastTarget | undefined) ?? null;
+  }
+
+  isLookingNearPowerSupply(): boolean {
+    const normYaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw));
+    return normYaw < -0.5 && normYaw > -1.8 && this.pitch < -0.22;
+  }
+
   triggerCoffeeSipAnim(): void {
     this.mugSipAnim = 1.0;
   }
