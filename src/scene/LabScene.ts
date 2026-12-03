@@ -468,4 +468,149 @@ export class LabScene {
     clockFace.position.set(-0.46, 2.14, -1.612);
     this.labRoot.add(clockFace);
   }
+
+  private buildWhiteboardAndFumeHood(): void {
+    // Interactive Lab Whiteboard mounted on left wall (x = -1.93, z = 0.15).
+    // It is drawn sharp enough to read close up: clicking the board leans the camera in, no panel.
+    const wbCanvas = document.createElement('canvas');
+    wbCanvas.width = 1280;
+    wbCanvas.height = 800;
+    const wctx = wbCanvas.getContext('2d')!;
+    wctx.fillStyle = '#d3d8dc';
+    wctx.fillRect(0, 0, 1280, 800);
+    // Faint dry-erase ghosting from last week's schedule
+    wctx.fillStyle = 'rgba(90, 105, 120, 0.09)';
+    wctx.fillRect(40, 150, 520, 14);
+    wctx.fillRect(640, 250, 420, 12);
+    wctx.fillRect(60, 560, 300, 12);
+    wctx.save();
+    wctx.scale(2.5, 2.5);
+    wctx.fillStyle = '#242b33';
+    wctx.font = '700 22px ui-sans-serif, sans-serif';
+    wctx.fillText('C-44 CERTIFICATION SCHEDULE', 26, 44);
+    wctx.fillStyle = '#384654';
+    wctx.font = '500 16px ui-monospace, monospace';
+    wctx.fillText('DEADLINE: 06:00 AM (HARD CUTOFF)', 26, 80);
+    wctx.fillText('REVIEW: DR. J. GRAHAM-MAGILL', 26, 108);
+    wctx.fillText('CONTRACT EXP: MAY 31 · +$30,000', 26, 136);
+    // Hand-drawn gradient curve sketch
+    wctx.strokeStyle = '#2f5270';
+    wctx.lineWidth = 3;
+    wctx.lineCap = 'round';
+    wctx.beginPath();
+    wctx.moveTo(36, 268);
+    wctx.lineTo(36, 178);
+    wctx.moveTo(36, 268);
+    wctx.lineTo(280, 268);
+    wctx.stroke();
+    wctx.strokeStyle = '#8d362d';
+    wctx.beginPath();
+    wctx.moveTo(42, 258);
+    wctx.quadraticCurveTo(140, 245, 255, 186);
+    wctx.stroke();
+    wctx.fillStyle = '#8d362d';
+    wctx.font = 'italic 14px Georgia, serif';
+    wctx.fillText('92% reward threshold -> check outer lysis?', 48, 294);
+    // Smudged reply underneath, wiped with the side of a sleeve
+    wctx.globalAlpha = 0.5;
+    wctx.filter = 'blur(0.7px)';
+    wctx.fillStyle = '#3d4a57';
+    wctx.font = 'italic 15px Georgia, serif';
+    wctx.fillText('not if it voids cert.', 246, 314);
+    wctx.restore();
+    // Yellow sticky note on corner
+    wctx.fillStyle = '#d6c67e';
+    wctx.fillRect(870, 445, 330, 280);
+    wctx.fillStyle = '#26241c';
+    wctx.font = '600 33px ui-monospace, monospace';
+    wctx.fillText('DO NOT PAUSE', 900, 525);
+    wctx.fillText('AFTER 90%', 900, 580);
+    wctx.fillText('VOIDS CERT.', 900, 645);
+
+    const wbTex = new THREE.CanvasTexture(wbCanvas);
+    wbTex.colorSpace = THREE.SRGBColorSpace;
+    wbTex.anisotropy = 4;
+    const wbFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.03, 0.88, 1.38),
+      new THREE.MeshStandardMaterial({ color: 0x3f464e, roughness: 0.45, metalness: 0.5 }),
+    );
+    wbFrame.position.set(-1.93, 1.56, 0.15);
+    this.labRoot.add(wbFrame);
+
+    // A little self-illumination keeps the marker legible in the dim corner without glowing
+    const wbFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.32, 0.82),
+      new THREE.MeshStandardMaterial({
+        map: wbTex,
+        roughness: 0.35,
+        emissive: 0xffffff,
+        emissiveMap: wbTex,
+        emissiveIntensity: 0.42,
+      }),
+    );
+    wbFace.rotation.y = Math.PI / 2;
+    wbFace.position.set(-1.912, 1.56, 0.15);
+    this.registerInteractable(wbFace, 'whiteboard', 'click', 'Lab Whiteboard — Lean In and Read', 'Click');
+    this.labRoot.add(wbFace);
+
+    // Aluminium marker tray with two dry-erase markers resting on it
+    const trayMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.35, metalness: 0.7 });
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.018, 1.1), trayMat);
+    tray.position.set(-1.9, 1.1, 0.15);
+    this.labRoot.add(tray);
+    for (const [mz, col] of [
+      [-0.12, 0x8d362d],
+      [0.16, 0x2f5270],
+    ] as const) {
+      const marker = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.009, 0.009, 0.12, 10),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 }),
+      );
+      marker.rotation.x = Math.PI / 2;
+      marker.rotation.z = 0.12;
+      marker.position.set(-1.895, 1.128, 0.15 + mz);
+      this.labRoot.add(marker);
+    }
+
+    // Rear-left stainless Bio-Safety Cabinet / Fume Hood (adds realistic 360° depth)
+    const hoodMat = new THREE.MeshStandardMaterial({ color: 0x454d56, roughness: 0.48, metalness: 0.45 });
+    const hoodBase = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.85, 1.15), hoodMat);
+    hoodBase.position.set(-1.58, 0.425, 1.52);
+    this.labRoot.add(hoodBase);
+
+    const hoodTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 1.15), hoodMat);
+    hoodTop.position.set(-1.58, 2.02, 1.52);
+    this.labRoot.add(hoodTop);
+
+    const hoodBack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.96, 1.15),
+      new THREE.MeshStandardMaterial({ color: 0x2d333a, roughness: 0.6 }),
+    );
+    hoodBack.position.set(-1.91, 1.33, 1.52);
+    this.labRoot.add(hoodBack);
+
+    const hoodGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.08, 0.56),
+      new THREE.MeshBasicMaterial({ color: 0x9ab0c4, transparent: true, opacity: 0.18, side: THREE.DoubleSide }),
+    );
+    hoodGlass.rotation.y = Math.PI / 2;
+    hoodGlass.position.set(-1.23, 1.5, 1.52);
+    this.labRoot.add(hoodGlass);
+
+    // Conical Erlenmeyer flasks inside the fume hood
+    const flaskMat = new THREE.MeshStandardMaterial({
+      color: 0x99b8c4,
+      transparent: true,
+      opacity: 0.55,
+      roughness: 0.15,
+    });
+    for (const fz of [1.22, 1.48, 1.72]) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.13, 14), flaskMat);
+      cone.position.set(-1.52, 0.915, fz);
+      this.labRoot.add(cone);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.06, 12), flaskMat);
+      neck.position.set(-1.52, 0.99, fz);
+      this.labRoot.add(neck);
+    }
+  }
 }
