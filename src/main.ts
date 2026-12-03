@@ -389,6 +389,147 @@ class HumanInterventionGame {
     }
   }
 
+  private handleEnterKey(): void {
+    this.audio.unlock();
+    const s = this.state;
+
+    if (s.phase === 'calibration') {
+      this.handleSendManualOrEditedPulse({ ...s.currentParams }, false);
+    } else if (s.phase === 'prediction') {
+      if (s.predictedPulse?.visible) {
+        this.handleAcceptPrediction();
+      } else if (s.predictionStep >= 2) {
+        this.handleStartAutonomousTrial();
+      } else {
+        this.handleSendManualOrEditedPulse({ ...s.currentParams }, false);
+      }
+    } else if (s.phase === 'autonomous_trial' || s.phase === 'crisis') {
+      this.handleSendNextTrialPulse();
+    }
+  }
+
+  private handleUserTouchedControl(): void {
+    const s = this.state;
+    s.inactivityTimerSec = 0;
+
+    if (s.phase === 'prediction' && s.predictionWaitingForIntent) {
+      s.predictionWaitingForIntent = false;
+      const stage = s.predictionStep === 0 ? 1 : 2;
+      s.predictedPulse = s.generatePrediction(stage);
+      s.addLog(
+        'MODEL',
+        `Pre-staged sequence refreshed on operator intent (${s.predictedPulse.params.durationMs}ms / ${s.predictedPulse.params.intensityMv}mV).`,
+        'warn',
+      );
+      this.audio.playChime('prediction');
+      s.showNarration(
+        'It stayed blank while I sat still. The second I reached for the slider, the numbers filled in ahead of me.',
+        6.5,
+        'prediction-on-intent',
+      );
+      s.emit();
+    }
+  }
+
+  private firePulse(
+    params: PulseParams,
+    predicted: boolean,
+    outcome: 'manual' | 'accepted_prediction' | 'edited_prediction' | 'match_prediction' | 'autonomous',
+  ): void {
+    const s = this.state;
+    this.audio.playKeyClick(true);
+    this.audio.playPulseDischarge(params.intensityMv, params.durationMs);
+    s.lastPulseVisualAt = s.sessionElapsedSec;
+    s.inactivityTimerSec = 0;
+    s.inactivityDisplayVisible = false;
+
+    s.pulseHistory.push({
+      id: s.nextPulseId++,
+      timestamp: s.getLabClockString(),
+      phase: s.phase,
+      params: { ...params },
+      predicted,
+      outcome,
+    });
+
+    // The bench has to recover, and the trial's own cadence starts over from this pulse
+    s.startPulseCooldown();
+    s.autonomousPulseTickSec = 0;
+
+    s.colonyComplianceScore = Math.min(99.8, Number((s.colonyComplianceScore + 3.1).toFixed(1)));
+    s.labMinutesElapsed += 4.5;
+    s.addLog(
+      'PULSE',
+      `Pulse #${s.nextPulseId - 1} transmitted (${params.durationMs}ms, ${params.intervalSec.toFixed(1)}s, ${params.intensityMv}mV) — ${outcome.replace(/_/g, ' ')}`,
+      'normal',
+    );
+  }
+
+  private handleSendManualOrEditedPulse(params: PulseParams, isEditOfPrediction: boolean): void {
+    const s = this.state;
+    if (this.waitOutRecharge()) return;
+
+    if (s.phase === 'calibration') {
+      const check = s.calibrationCheck();
+      if (!check.ok) {
+        s.calibrationNotice = check.notice;
+        this.audio.playUiTick(false);
+        s.emit();
+        return;
+      }
+
+      s.telemetry.pulsesManual += 1;
+      this.firePulse(params, false, 'manual');
+      s.registerCalibrationPulse();
+      s.certificationPct = Math.min(54, Number((s.certificationPct + 4.0).toFixed(1)));
+      this.hintDismissed = true;
+      this.updateControlHint('');
+
+      if (s.calibrationPulsesDone === 1) {
+        s.showNarration(
+          'Clean response along the gradient. Adjust a parameter for the second sample so the range calibrates cleanly.',
+          5.8,
+          'cal-pulse-1',
+        );
+      } else if (s.calibrationPulsesDone === 2) {
+        s.showNarration(
+          'Two points locked. One more calibration pulse and I can open the autonomous run.',
+          5.0,
+          'cal-pulse-2',
+        );
+      } else if (s.calibrationPulsesDone >= s.calibrationTarget) {
+        this.enterPhaseBPrediction();
+      }
+      s.emit();
+      return;
+    }
+
+    if (s.phase === 'prediction') {
+      if (s.predictionWaitingForIntent) {
+        this.handleUserTouchedControl();
+        return;
+      }
+
+      if (s.predictedPulse?.visible && sameParams(params, s.predictedPulse.params)) {
+        s.telemetry.pulsesMatched += 1;
+        this.firePulse(params, true, 'match_prediction');
+        s.handsPulledBack = false;
+        this.advancePredictionStep('accepted');
+      } else if (isEditOfPrediction) {
+        s.telemetry.pulsesEdited += 1;
+        this.firePulse(params, false, 'edited_prediction');
+        s.handsPulledBack = false;
+        this.advancePredictionStep('edited');
+      } else {
+        s.telemetry.pulsesManual += 1;
+        this.firePulse(params, false, 'manual');
+        s.handsPulledBack = false;
+        this.advancePredictionStep('edited');
+      }
+      s.emit();
+    }
+  }
+
   private updateControlHint(text: string): void {
     if (!text) {
       this.controlHint.classList.add('hidden');
