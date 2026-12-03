@@ -348,6 +348,64 @@ class HumanInterventionGame {
     }
   }
 
+  private handleToggleDeskLamp(): void {
+    this.state.deskLampOn = !this.state.deskLampOn;
+    this.state.telemetry.toggledDeskLamp += 1;
+    this.audio.playLampSwitch();
+    if (this.state.telemetry.toggledDeskLamp === 1) {
+      this.state.showNarration(
+        this.state.deskLampOn ? 'Warmer with the lamp on. Still feels like an interrogation room.' : 'Easier on tired eyes without the desk glare.',
+        4.2,
+        'lamp-toggle',
+      );
+    }
+  }
+
+  private handleToggleCentrifuge(): void {
+    this.state.centrifugeSpinning = !this.state.centrifugeSpinning;
+    this.state.telemetry.spunCentrifuge += 1;
+    this.audio.playUiTick(false);
+    this.audio.setCentrifugeSpinning(this.state.centrifugeSpinning);
+    if (this.state.telemetry.spunCentrifuge === 1) {
+      this.state.showNarration(
+        'Empty rotor spinning down the buffer tubes. Anything to keep my hands moving at three in the morning.',
+        4.8,
+        'centrifuge-spin',
+      );
+    }
+  }
+
+  private handleToggleRadio(): void {
+    this.state.radioOn = !this.state.radioOn;
+    this.state.telemetry.toggledRadio += 1;
+    this.audio.playLampSwitch();
+    this.audio.setRadioOn(this.state.radioOn);
+    if (this.state.radioOn) {
+      this.state.showNarration(
+        'NOAA Seattle 162.55 MHz — low rain ceiling over Elliott Bay, forty-four degrees until sunrise.',
+        5.0,
+        'radio-on',
+      );
+    }
+  }
+
+  private updateControlHint(text: string): void {
+    if (!text) {
+      this.controlHint.classList.add('hidden');
+      this.controlHint.textContent = '';
+    } else {
+      this.controlHint.textContent = text;
+      this.controlHint.classList.remove('hidden');
+    }
+  }
+
+  private updateHoldRingVisual(): void {
+    const circumference = 113.1;
+    const offset = circumference * (1 - Math.min(1, Math.max(0, this.holdProgress)));
+    this.holdRingFg.style.strokeDashoffset = String(offset);
+    this.reticleEl.classList.toggle('holding', this.holdProgress > 0.01);
+  }
+
   private syncUiOverlays(): void {
     const s = this.state;
 
