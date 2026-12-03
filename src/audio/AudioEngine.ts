@@ -478,6 +478,38 @@ export class AudioEngine {
     osc.stop(now + 0.03);
   }
 
+  playGlassTap(): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1420, now);
+    osc.frequency.exponentialRampToValueAtTime(680, now + 0.06);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.0006, now + 0.075);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+
+  playMicroProbe(): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(480, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.055);
+    gain.gain.setValueAtTime(0.055, now);
+    gain.gain.exponentialRampToValueAtTime(0.0006, now + 0.065);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.07);
+  }
+
   playFluorescentFlicker(): void {
     if (!this.ctx || !this.masterGain || this.silenced) return;
     const now = this.ctx.currentTime;

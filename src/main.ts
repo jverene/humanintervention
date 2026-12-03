@@ -710,6 +710,38 @@ class HumanInterventionGame {
     }
   }
 
+  private handleColonyProbe(nx: number, ny: number, repel: boolean): void {
+    this.state.telemetry.colonyProbesFired += 1;
+    this.lab.triggerColonyProbe(nx, ny, repel);
+    this.audio.playMicroProbe();
+    if (this.state.telemetry.colonyProbesFired === 1) {
+      this.state.showNarration(
+        'Instant chemotactic turn toward the micro-probe. No hesitation, no second thought.',
+        5.2,
+        'colony-probe-1',
+      );
+    } else if (this.state.rewardSignalActive && repel) {
+      this.state.showNarration(
+        'Even when I try to push them back with the probe, the reward gradient pulls them straight into the damaging strip.',
+        6.0,
+        'colony-probe-harm-repel',
+      );
+    }
+  }
+
+  private handleColonyTapGlass(): void {
+    this.state.telemetry.colonyGlassTaps += 1;
+    this.lab.tapColonyGlass();
+    this.audio.playGlassTap();
+    if (this.state.telemetry.colonyGlassTaps === 1) {
+      this.state.showNarration(
+        'They scatter at the vibration, then line right back up along the field.',
+        4.8,
+        'colony-tap-1',
+      );
+    }
+  }
+
   private handleEnterKey(): void {
     this.audio.unlock();
     const s = this.state;
