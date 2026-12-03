@@ -1,0 +1,51 @@
+:root {
+  --bg-void: #000000;
+  --lab-surface: #12161b;
+  --lab-surface-2: #181e25;
+  --lab-surface-3: #202730;
+  --lab-border: #2c3540;
+  --lab-text: #d7dfe7;
+  --lab-muted: #8b98a6;
+  --lab-accent: #6c8ea6;
+  --lab-warn: #c4885a;
+  --lab-crit: #c26557;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #080a0d;
+  color: var(--lab-text);
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+#scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Overlays Base — bottom padding reserves a clear band for narration captions */
+.overlay-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 8, 11, 0.56);
+  padding: 20px 20px 104px;
+}
