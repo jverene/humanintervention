@@ -51,6 +51,21 @@ class HumanInterventionGame {
   private settingSensitivityVal: HTMLElement;
   private settingQuality: HTMLSelectElement;
 
+  // Input & interaction state
+  private pointerLocked = false;
+  private isDraggingLook = false;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private pendingClickTargetId: InteractId | null = null;
+  private lastPointerX = 0;
+  private lastPointerY = 0;
+  private cursorNdcX = 0;
+  private cursorNdcY = 0;
+
+  private eKeyDown = false;
+  private holdProgress = 0;
+  private holdTargetId: InteractId | null = null;
+
   // Natural blinking & 3:12 AM struggle-to-stay-awake state
   private blinkTimer = 4.5;
   private blinkPhase = -1; // -1 = not blinking, 0..1 = blink progress
@@ -169,6 +184,305 @@ class HumanInterventionGame {
     this.settingSensitivityVal.textContent = `${s.sensitivity.toFixed(1)}x`;
     this.settingQuality.value = s.quality;
     this.btnMuteIndicator.textContent = s.muted ? 'Audio: Muted' : 'Audio: On';
+  }
+
+  private bindGlobalEvents(): void {
+    window.addEventListener('resize', () => {
+      this.lab.resize(window.innerWidth, window.innerHeight);
+    });
+
+    this.titleOverlay.addEventListener('click', () => {
+      if (this.state.phase === 'title') {
+        this.beginSession();
+      }
+    });
+
+    this.btnReturnRoom.addEventListener('click', () => {
+      this.audio.playUiTick(true);
+      this.setFocus('room');
+    });
+    this.btnMuteIndicator.addEventListener('click', () => {
+      this.toggleMute();
+    });
+    document.getElementById('btn-pause-trigger')?.addEventListener('click', () => {
+      this.togglePause();
+    });
+
+    document.getElementById('btn-resume')?.addEventListener('click', () => {
+      this.audio.playUiTick(true);
+      this.setPaused(false);
+      this.requestPointerLock();
+    });
+    document.getElementById('btn-restart')?.addEventListener('click', () => {
+      this.audio.playUiTick(true);
+      this.restartGame(false);
+    });
+    document.getElementById('btn-to-title')?.addEventListener('click', () => {
+      this.audio.playUiTick(true);
+      this.restartGame(true);
+    });
+
+    this.settingVolume.addEventListener('input', () => {
+      this.state.settings.volume = Number(this.settingVolume.value) / 100;
+      this.settingVolumeVal.textContent = `${this.settingVolume.value}%`;
+      this.applySettingsToSystems();
+    });
+    this.settingMute.addEventListener('change', () => {
+      this.state.settings.muted = this.settingMute.checked;
+      this.applySettingsToSystems();
+    });
+    this.settingSensitivity.addEventListener('input', () => {
+      this.state.settings.sensitivity = Number(this.settingSensitivity.value) / 100;
+      this.settingSensitivityVal.textContent = `${this.state.settings.sensitivity.toFixed(1)}x`;
+      this.applySettingsToSystems();
+    });
+    this.settingQuality.addEventListener('change', () => {
+      this.state.settings.quality = this.settingQuality.value === 'low' ? 'low' : 'high';
+      this.applySettingsToSystems();
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      this.pointerLocked = document.pointerLockElement === this.canvas;
+      this.lockPending = false;
+      this.refreshLookHint();
+      // The answers' hint depends on whether they can be clicked
+      if (this.state.phase === 'afterlife') this.renderAfterlife();
+    });
+    document.addEventListener('pointerlockerror', () => {
+      // Refused (usually no user gesture): the next click or key press tries again
+      this.lockPending = false;
+      this.refreshLookHint();
+    });
+
+    // Any later click or key press re-captures a cursor the game wants but does not have.
+    // Deferred past the event so state changes made by the event's own handlers are already in.
+    const retryLockOnGesture = () => {
+      window.setTimeout(() => this.requestPointerLock(), 0);
+    };
+    document.addEventListener('pointerdown', retryLockOnGesture, true);
+    document.addEventListener('keydown', retryLockOnGesture, true);
+
+    this.canvas.addEventListener('mousedown', (ev) => {
+      if (this.state.phase === 'title') {
+        this.beginSession();
+        return;
+      }
+      if (this.state.paused) return;
+      if (this.state.phase === 'afterlife') {
+        if (this.afterlife?.isEnded()) return;
+        this.isDraggingLook = true;
+        this.dragStartX = ev.clientX;
+        this.dragStartY = ev.clientY;
+        this.lastPointerX = ev.clientX;
+        this.lastPointerY = ev.clientY;
+        // Looking around in here is much better with the cursor captured
+        this.requestPointerLock();
+        return;
+      }
+      if (this.state.phase === 'death_unplug' || this.state.phase === 'death_breakout') return;
+      if (!this.isLookOnlyFocus()) return;
+      const inRoom = this.state.focus === 'room';
+
+      this.audio.unlock();
+
+      const rect = this.canvas.getBoundingClientRect();
+      this.cursorNdcX = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      this.cursorNdcY = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+
+      if (ev.button === 0) {
+        const target = this.pointerLocked
+          ? this.lab.raycastFromNdc(0, 0)
+          : this.lab.raycastFromNdc(this.cursorNdcX, this.cursorNdcY);
+
+        if (this.pointerLocked) {
+          if (inRoom && target && target.mode === 'click') {
+            this.activateObject(target.id);
+          }
+          return;
+        }
+
+        // Fallback (non-pointer-locked): discriminate click vs swivel drag on mouseup
+        this.pendingClickTargetId = inRoom && target && target.mode === 'click' ? target.id : null;
+        this.isDraggingLook = true;
+        this.dragStartX = ev.clientX;
+        this.dragStartY = ev.clientY;
+        this.lastPointerX = ev.clientX;
+        this.lastPointerY = ev.clientY;
+        this.requestPointerLock();
+      }
+    });
+
+    window.addEventListener('mouseup', (ev) => {
+      if (this.isDraggingLook && this.pendingClickTargetId && this.state.focus === 'room') {
+        const moved = Math.hypot(ev.clientX - this.dragStartX, ev.clientY - this.dragStartY);
+        if (moved < 6) {
+          this.activateObject(this.pendingClickTargetId);
+        }
+      } else if (
+        this.isDraggingLook &&
+        this.pointerLocked &&
+        this.state.phase === 'afterlife' &&
+        this.afterlifeStage === 'choices'
+      ) {
+        // Cursor captured: the answers cannot be clicked, so a click (not a drag) takes the highlighted one
+        if (Math.hypot(ev.clientX - this.dragStartX, ev.clientY - this.dragStartY) < 6) {
+          this.confirmAfterlifeChoice(this.afterlifeChoiceIndex);
+        }
+      }
+      this.pendingClickTargetId = null;
+      this.isDraggingLook = false;
+    });
+
+    // With the cursor captured, the wheel moves between Jude's answers like the arrow keys
+    window.addEventListener('wheel', (ev) => {
+      if (this.state.phase !== 'afterlife' || this.state.paused || this.afterlifeStage !== 'choices') return;
+      if (!this.afterlife || this.afterlife.isEnded() || this.afterlife.getChoices().length < 2) return;
+      ev.preventDefault();
+      this.moveAfterlifeChoice(ev.deltaY > 0 || ev.deltaX > 0 ? 1 : -1);
+    }, { passive: false });
+
+    window.addEventListener('mousemove', (ev) => {
+      const rect = this.canvas.getBoundingClientRect();
+      this.cursorNdcX = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      this.cursorNdcY = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+
+      if (this.state.paused) return;
+      if (this.state.phase === 'title' || this.state.phase === 'death_unplug' || this.state.phase === 'death_breakout') {
+        return;
+      }
+
+      if (this.state.phase === 'afterlife') {
+        if (this.isDraggingLook || this.pointerLocked) {
+          const dx = this.pointerLocked ? ev.movementX : ev.clientX - this.lastPointerX;
+          const dy = this.pointerLocked ? ev.movementY : ev.clientY - this.lastPointerY;
+          this.lastPointerX = ev.clientX;
+          this.lastPointerY = ev.clientY;
+          this.lab.applyLookDelta(dx * 0.45, dy * 0.45, this.state.settings.sensitivity);
+        }
+        return;
+      }
+
+      if (!this.isLookOnlyFocus()) return;
+
+      if (this.pointerLocked) {
+        this.lab.applyLookDelta(ev.movementX, ev.movementY, this.state.settings.sensitivity);
+      } else if (this.isDraggingLook) {
+        const dx = ev.clientX - this.lastPointerX;
+        const dy = ev.clientY - this.lastPointerY;
+        this.lastPointerX = ev.clientX;
+        this.lastPointerY = ev.clientY;
+        this.lab.applyLookDelta(dx, dy, this.state.settings.sensitivity);
+      }
+    });
+
+    window.addEventListener('keydown', (ev) => {
+      const activeEl = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
+      const typingInInput =
+        activeEl?.tagName === 'TEXTAREA' ||
+        (activeEl?.tagName === 'INPUT' && activeEl.type !== 'range' && activeEl.type !== 'checkbox');
+
+      if (this.state.phase === 'title') {
+        if (ev.code === 'Space' || ev.code === 'Enter') {
+          ev.preventDefault();
+          this.beginSession();
+        }
+        return;
+      }
+
+      if (this.state.phase === 'afterlife') {
+        if (ev.code === 'Escape') {
+          if (this.afterlifeStage !== 'ended') {
+            ev.preventDefault();
+            this.togglePause();
+          } else if (this.afterlifeEndShown) {
+            ev.preventDefault();
+            this.restartGame(true);
+          }
+          return;
+        }
+        if (this.state.paused) return;
+        if (this.afterlifeStage === 'ended') {
+          if (this.afterlifeEndShown && (ev.code === 'Enter' || ev.code === 'Space')) {
+            ev.preventDefault();
+            this.restartGame(false);
+          }
+          return;
+        }
+        if (this.afterlifeStage !== 'choices' || !this.afterlife) return;
+        const count = this.afterlife.getChoices().length;
+        if (/^(Digit|Numpad)[1-9]$/.test(ev.code)) {
+          ev.preventDefault();
+          this.confirmAfterlifeChoice(Number(ev.code.slice(-1)) - 1, count);
+          return;
+        }
+        if (ev.code === 'ArrowUp' || ev.code === 'ArrowLeft' || ev.code === 'KeyW' || ev.code === 'KeyA') {
+          ev.preventDefault();
+          this.moveAfterlifeChoice(-1);
+        } else if (ev.code === 'ArrowDown' || ev.code === 'ArrowRight' || ev.code === 'KeyS' || ev.code === 'KeyD') {
+          ev.preventDefault();
+          this.moveAfterlifeChoice(1);
+        } else if (ev.code === 'Enter' || ev.code === 'Space') {
+          ev.preventDefault();
+          this.confirmAfterlifeChoice(this.afterlifeChoiceIndex, count);
+        }
+        return;
+      }
+
+      if (this.state.phase === 'death_unplug' || this.state.phase === 'death_breakout') {
+        return;
+      }
+
+      if (ev.code === 'Escape') {
+        ev.preventDefault();
+        if (this.state.focus !== 'room' && !this.state.paused) {
+          this.setFocus('room');
+        } else {
+          this.togglePause();
+        }
+        return;
+      }
+
+      if (this.state.paused) return;
+
+      if (ev.code === 'KeyM' && !typingInInput) {
+        ev.preventDefault();
+        this.toggleMute();
+        return;
+      }
+
+      if (ev.code === 'Tab') {
+        ev.preventDefault();
+        if (this.state.focus !== 'room') {
+          this.audio.playUiTick(true);
+          this.setFocus('room');
+        }
+        return;
+      }
+
+      if (ev.code === 'Enter' && !typingInInput) {
+        ev.preventDefault();
+        this.handleEnterKey();
+        return;
+      }
+
+      if (ev.code === 'KeyE' && !typingInInput) {
+        if (this.state.focus === 'room') {
+          this.eKeyDown = true;
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (ev) => {
+      if (ev.code === 'KeyE') {
+        if (this.holdTargetId === 'power_supply') {
+          this.lab.endReach();
+        }
+        this.eKeyDown = false;
+        this.holdProgress = 0;
+        this.holdTargetId = null;
+        this.updateHoldRingVisual();
+      }
+    });
   }
 
   private beginSession(): void {
