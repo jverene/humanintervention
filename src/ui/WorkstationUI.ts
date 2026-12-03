@@ -122,6 +122,13 @@ export class WorkstationUI {
   private inspectBody: HTMLElement;
   private openedMailId: string | null = 'mail-boss';
 
+  // Interactive colony microscope UI state
+  private colonyMode: '400x' | '100x' | 'phase' = '400x';
+  private colonyTool: 'attract' | 'repel' = 'attract';
+  private colonyDragging = false;
+  private colonyCanvasEl: HTMLCanvasElement | null = null;
+  private colonyMetaEl: HTMLElement | null = null;
+
   constructor(private state: GameState, private cb: WorkstationCallbacks) {
     this.monitorRoot = document.getElementById('monitor-screen-root')!;
     this.phoneRoot = document.getElementById('phone-screen-root')!;
@@ -452,5 +459,205 @@ export class WorkstationUI {
     `;
 
     this.phoneRoot.innerHTML = `<div class="phone-app-body">${bodyHtml}</div>${dockHtml}`;
+  }
+
+  // ── Live Interactive Colony Microscope & Physical Inspections ────────────────────────
+
+  renderInspection(mode: FocusMode): void {
+    const s = this.state;
+    this.colonyCanvasEl = null;
+    this.colonyMetaEl = null;
+
+    if (mode === 'inspect_enclosure') {
+      this.inspectTitle.textContent = 'Live Optical Microscope — Specimen C-44';
+      this.inspectBody.innerHTML = `
+        <div class="colony-stage-wrap">
+          <canvas id="colony-live-canvas" width="460" height="290"></canvas>
+          <div class="colony-controls-row">
+            <div class="btn-row">
+              <button class="ui-btn small ${this.colonyTool === 'attract' ? 'primary' : ''}" type="button" data-colony-tool="attract">Micro-Probe: Attract</button>
+              <button class="ui-btn small ${this.colonyTool === 'repel' ? 'primary' : ''}" type="button" data-colony-tool="repel">Micro-Probe: Repel</button>
+              <button class="ui-btn small" type="button" data-colony-tap="1">Tap Glass Enclosure</button>
+            </div>
+            <div class="btn-row">
+              <button class="ui-btn tiny ${this.colonyMode === '400x' ? 'primary' : ''}" type="button" data-colony-mode="400x">400x</button>
+              <button class="ui-btn tiny ${this.colonyMode === '100x' ? 'primary' : ''}" type="button" data-colony-mode="100x">100x</button>
+              <button class="ui-btn tiny ${this.colonyMode === 'phase' ? 'primary' : ''}" type="button" data-colony-mode="phase">Phase</button>
+            </div>
+          </div>
+          <div id="colony-live-meta" class="colony-meta mono">
+            Click or drag directly on the dish to stimulate cells · Membrane Integrity: ${Math.round(s.colonyIntegrity)}%
+          </div>
+          <p class="colony-caption">${
+            s.rewardSignalActive
+              ? 'Even when you try to nudge them away with the micro-probe, they surge straight back across the damaging high-potential band toward the reward node—shearing apart at the outer margin.'
+              : 'Click or drag across the agar plate to send localized micro-pulses, or tap the glass enclosure to see how fast the colony reorganizes.'
+          }</p>
+        </div>
+      `;
+      this.colonyCanvasEl = document.getElementById('colony-live-canvas') as HTMLCanvasElement | null;
+      this.colonyMetaEl = document.getElementById('colony-live-meta');
+    } else if (mode === 'inspect_manuscript') {
+      this.inspectTitle.textContent = 'Returned Manuscript Draft';
+      this.inspectBody.innerHTML = `
+        <div class="manuscript-preview">
+          <div class="ms-stamp">DECISION: MAJOR REVISION / RETURNED</div>
+          <h4>Adaptive Potential Fields in Microbial Culture C-44</h4>
+          <p class="muted">J. Mercer · Veridian Bio-Automation, Seattle</p>
+          <p><strong>Reviewer 2 (red ink margin note):</strong> “The author characterizes non-convergent outer cells as strain failure without addressing whether the reward gradient forces traversal across a destructive threshold. Unclear whether observed compliance reflects adaptation or operator field bias.”</p>
+        </div>
+      `;
+    } else if (mode === 'inspect_badge') {
+      this.inspectTitle.textContent = 'Access Badge — Dr. Jude Mercer';
+      this.inspectBody.innerHTML = `
+        <div class="badge-preview mono">
+          <div class="badge-org">VERIDIAN BIO-AUTOMATION · SEATTLE LAB 4B</div>
+          <div class="badge-name">JUDE MERCER, Ph.D.</div>
+          <div>Postdoctoral Research Fellow · Operator #409</div>
+          <div>Supervisor: Dr. J. Graham-Magill</div>
+          <div class="badge-exp">CONTRACT EXPIRATION: MAY 31</div>
+          <div class="muted">OBJECTIVE SYSTEMS. FAIRER OUTCOMES.</div>
+        </div>
+      `;
+    } else if (mode === 'inspect_warning') {
+      this.inspectTitle.textContent = 'Power-Supply Chassis Label';
+      this.inspectBody.innerHTML = `
+        <div class="warning-preview">
+          <div class="warn-sticker-box">
+            <div class="warn-sticker-top">CAUTION · HIGH CAPACITANCE</div>
+            <div class="warn-sticker-main">DISCHARGE UNIT BEFORE SERVICING</div>
+          </div>
+          <p class="muted">The adhesive corner is peeling slightly and the yellow ink has faded to grey-ochre under years of bench dust. A loose coil of black power cable rests beside the insulated disconnect handle.</p>
+          <p class="muted"><em>Look at the power-supply handle and Hold E to physically unplug the unit.</em></p>
+        </div>
+      `;
+    } else if (mode === 'inspect_trash') {
+      this.inspectTitle.textContent = 'Under-Bench Trash Bin';
+      this.inspectBody.innerHTML = `
+        <p>Three crumpled drafts of your response to Reviewer 2, two cold paper espresso cups from the lobby machine, and a folded apartment lease renewal notice dated May 31.</p>
+        <p class="muted">One margin note peeks out from a torn corner: <em>“They are only reacting to the gradient.”</em></p>
+      `;
+    }
+  }
+
+  /** Renders the live 60fps interactive Colony Microscope canvas while inspecting the enclosure. */
+  renderLiveColonyCanvas(
+    cells: readonly ColonyCellView[],
+    probe: { x: number; y: number; age: number } | null,
+    rippleAge: number,
+  ): void {
+    if (!this.colonyCanvasEl) return;
+    const ctx = this.colonyCanvasEl.getContext('2d');
+    if (!ctx) return;
+
+    const s = this.state;
+    const w = this.colonyCanvasEl.width;
+    const h = this.colonyCanvasEl.height;
+
+    const isPhase = this.colonyMode === 'phase';
+    const zoom = this.colonyMode === '100x' ? 0.78 : 1.12;
+
+    ctx.fillStyle = isPhase ? '#0b1416' : '#10151b';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle circular dish boundary & grid
+    ctx.strokeStyle = isPhase ? 'rgba(110, 175, 165, 0.2)' : 'rgba(140, 164, 184, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, Math.min(w, h) * 0.45 * zoom, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 12);
+    ctx.lineTo(w / 2, h - 12);
+    ctx.moveTo(12, h / 2);
+    ctx.lineTo(w - 12, h / 2);
+    ctx.stroke();
+
+    // Damaging potential strip when trial/reward active
+    if (s.phase === 'autonomous_trial' || s.phase === 'crisis') {
+      const x1 = w * (0.5 + (0.52 - 0.5) * zoom);
+      const bw = w * 0.22 * zoom;
+      ctx.fillStyle = s.rewardSignalActive ? 'rgba(196, 78, 60, 0.26)' : 'rgba(166, 114, 72, 0.12)';
+      ctx.fillRect(x1, 14, bw, h - 28);
+      ctx.strokeStyle = s.rewardSignalActive ? 'rgba(220, 104, 82, 0.7)' : 'rgba(166, 114, 72, 0.35)';
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(x1, 14, bw, h - 28);
+      ctx.setLineDash([]);
+    }
+
+    // Reward signal node
+    if (s.rewardSignalActive) {
+      const rx = w * (0.5 + (0.76 - 0.5) * zoom);
+      const ry = h * 0.5;
+      const rg = ctx.createRadialGradient(rx, ry, 3, rx, ry, 38);
+      rg.addColorStop(0, 'rgba(208, 232, 214, 0.7)');
+      rg.addColorStop(1, 'rgba(140, 190, 165, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 38, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Glass tap shockwave ripple
+    if (rippleAge < 0.7) {
+      const alpha = Math.max(0, 1 - rippleAge / 0.7);
+      ctx.strokeStyle = `rgba(190, 218, 240, ${alpha * 0.65})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(w / 2, h / 2, 24 + rippleAge * 260, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Active micro-probe pulse ring
+    if (probe) {
+      const px = probe.x * w;
+      const py = probe.y * h;
+      const alpha = Math.max(0, 1 - probe.age / 0.7);
+      ctx.strokeStyle =
+        this.colonyTool === 'repel'
+          ? `rgba(224, 134, 108, ${alpha * 0.85})`
+          : `rgba(140, 206, 236, ${alpha * 0.85})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 8 + probe.age * 52, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Render all 95 living cells
+    for (const c of cells) {
+      const px = w * (0.5 + (c.x - 0.5) * zoom);
+      const py = h * (0.5 + (c.y - 0.5) * zoom);
+      const rad = c.r * (this.colonyMode === '100x' ? 0.85 : 1.35);
+
+      if (c.integrity < 0.58) {
+        // Shearing outer membrane fragments
+        ctx.strokeStyle = isPhase ? 'rgba(232, 146, 130, 0.85)' : 'rgba(216, 134, 114, 0.82)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, c.phase, c.phase + 2.3);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(204, 138, 124, 0.65)';
+        ctx.fillRect(px + 4, py - 3, 2.5, 2.5);
+        ctx.fillRect(px - 5, py + 4, 2.2, 2.2);
+      } else {
+        ctx.strokeStyle = isPhase ? 'rgba(136, 224, 208, 0.85)' : 'rgba(202, 196, 170, 0.78)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = isPhase ? 'rgba(104, 198, 184, 0.22)' : 'rgba(202, 196, 170, 0.24)';
+        ctx.fill();
+        // Faint inner nucleus dot
+        ctx.fillStyle = isPhase ? 'rgba(190, 245, 235, 0.55)' : 'rgba(220, 214, 190, 0.45)';
+        ctx.beginPath();
+        ctx.arc(px + Math.cos(c.phase) * 1.2, py + Math.sin(c.phase) * 1.2, rad * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (this.colonyMetaEl) {
+      this.colonyMetaEl.textContent =
+        `OPTICS: ${this.colonyMode.toUpperCase()} · PROBES: ${s.telemetry.colonyProbesFired} · MEMBRANE: ${Math.round(s.colonyIntegrity)}% · ${s.rewardSignalActive ? 'REWARD ACTIVE' : 'FIELD NOMINAL'}`;
+    }
   }
 }
