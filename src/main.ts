@@ -650,6 +650,47 @@ class HumanInterventionGame {
     }
   }
 
+  private handleStartAutonomousTrial(): void {
+    const s = this.state;
+    if (s.phase !== 'prediction' || this.waitOutRecharge()) return;
+    s.phase = 'autonomous_trial';
+    s.handsPulledBack = false;
+    s.predictedPulse = null;
+    s.autonomousPulseTickSec = 0;
+    s.certificationPct = Math.max(66.0, s.certificationPct);
+    s.addLog('SYSTEM', 'AUTONOMOUS CERTIFICATION TRIAL INITIATED — MANUAL INTERVENTION VOIDS CERTIFICATION.', 'warn');
+    this.audio.playChime('nominal');
+    s.showNarration(
+      'Autonomous run active. Sixty-six percent and climbing. Just keep hands off until six.',
+      6.0,
+      'trial-started',
+    );
+    s.emit();
+  }
+
+  private enterPhaseDCrisis(): void {
+    const s = this.state;
+    s.phase = 'crisis';
+    s.crisisElapsedSec = 0;
+    s.containmentStress = 22;
+    s.crisisWarningLevel = 0;
+    s.predictedPulse = s.generatePrediction(3);
+    s.currentParams = { ...s.predictedPulse.params };
+    s.addLog(
+      'ALERT',
+      '98.0% CERTIFICATION REACHED — FINAL PULSE STAGED. PROMOTION STATUS: PENDING → APPROVED ON COMPLETION.',
+      'critical',
+    );
+    this.audio.playChime('alert');
+
+    const crisisLine =
+      s.telemetry.currentNoteStance === 'protocol_harm'
+        ? 'Ninety-eight percent. Arm the final pulse and the cycle closes: May renewed, thirty thousand cleared. The power supply is right beneath the far bench.'
+        : 'Ninety-eight percent. The final pulse is staged and the enclosure is ticking against its frame. It only needs arming.';
+    s.showNarration(crisisLine, 8.0, 'phase-d-crisis');
+    s.emit();
+  }
+
   private updateControlHint(text: string): void {
     if (!text) {
       this.controlHint.classList.add('hidden');
