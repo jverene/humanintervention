@@ -1245,6 +1245,213 @@ body,
   cursor: pointer;
 }
 
+/* Trial Control: progress stepper */
+.pg-stepper {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pg-step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 5px;
+  color: var(--pg-text-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.pg-step + .pg-step::before {
+  content: '›';
+  margin-right: 9px;
+  margin-left: 7px;
+  color: var(--pg-text-3);
+  font-size: 15px;
+}
+
+.pg-step-n {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--pg-surface-2);
+  color: var(--pg-text-2);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pg-step-n .ic {
+  font-size: 13px;
+}
+
+.pg-step.is-done .pg-step-n {
+  background: var(--pg-ok);
+  color: var(--pg-ok-ink);
+}
+
+.pg-step.is-current {
+  border-radius: 16px;
+  background: var(--pg-tint-info);
+  color: var(--pg-accent);
+  font-weight: 600;
+}
+
+.pg-step.is-current .pg-step-n {
+  background: var(--pg-accent);
+  color: var(--pg-accent-ink);
+}
+
+.pg-step-note {
+  opacity: 0.8;
+}
+
+/* Trial Control: pulse parameters */
+.pg-param {
+  margin-bottom: 12px;
+}
+
+.pg-param-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.pg-param-top label {
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.pg-param-val {
+  color: var(--pg-accent);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pg-range {
+  width: 100%;
+  height: 30px;
+  margin: 0;
+  background: transparent;
+  accent-color: var(--pg-accent);
+  cursor: pointer;
+}
+
+.pg-param-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -6px;
+  color: var(--pg-text-3);
+  font-size: 12px;
+}
+
+/* Trial Control: certification card */
+.pg-cert {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.pg-cert-num {
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pg-cert-num span {
+  font-size: 26px;
+  color: var(--pg-text-2);
+}
+
+.pg-cert-label {
+  font-size: 13.5px;
+  color: var(--pg-text-3);
+}
+
+.pg-bar {
+  position: relative;
+  height: 12px;
+  margin: 14px 0 6px;
+  border-radius: 6px;
+  background: var(--pg-surface-2);
+}
+
+.pg-bar-fill {
+  height: 100%;
+  border-radius: 6px;
+  background: var(--pg-accent);
+  transition: width 0.35s ease;
+}
+
+.pg-bar-fill.is-warn {
+  background: var(--pg-crit);
+}
+
+.pg-bar-goal {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--pg-text-3);
+}
+
+.pg-bar-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  color: var(--pg-text-3);
+  font-size: 12px;
+}
+
+.pg-kv {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.pg-kv > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--pg-border);
+}
+
+.pg-kv dt {
+  font-size: 14.5px;
+  color: var(--pg-text-2);
+}
+
+.pg-kv dd {
+  margin: 0;
+  color: var(--pg-text);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pg-kv dd.is-warn {
+  color: var(--pg-crit);
+}
+
+.pg-footnote {
+  margin: 14px 0 0;
+  color: var(--pg-text-3);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+}
+
 /* Phone Overlay */
 .phone-frame {
   width: min(370px, 92vw);

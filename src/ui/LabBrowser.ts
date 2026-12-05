@@ -1255,4 +1255,295 @@ export class LabBrowser {
       .join('');
     return `<div class="br-menu-pop${alignRight ? ' align-right' : ''}" data-popover-root>${rows}</div>`;
   }
+
+  // ── Pages ───────────────────────────────────────────────────────────────────
+
+  private buildPage(): string {
+    if (this.reloading) {
+      const dark = this.currentPageId() !== 'notes' && this.currentPageId() !== 'feed' && this.currentPageId() !== 'safety';
+      return `<div class="pg-blank${dark ? ' is-dark' : ''}"></div>`;
+    }
+    if (this.viewingLocal) {
+      const id = this.localTab?.id ?? 'ntp';
+      if (id === 'ntp') return this.pageNewTab();
+      if (id === 'offline') return this.pageOffline();
+      return this.pageHistory();
+    }
+    switch (this.state.activeTab) {
+      case 'promotion':
+        return this.pagePromotion();
+      case 'notes':
+        return this.pageNotes();
+      case 'log':
+        return this.pageLog();
+      case 'feed':
+        return this.pageFeed();
+      case 'safety':
+        return this.pageSafety();
+      case 'trial':
+      default:
+        return this.pageTrial();
+    }
+  }
+
+  private kbd(key: string): string {
+    return `<kbd class="pg-kbd">${key}</kbd>`;
+  }
+
+  /** Trial Control's control bar (pinned to the bottom of the page by CSS). */
+  private deck(label: string, actions: string, critical = false): string {
+    return `<div class="pg-deck${critical ? ' is-critical' : ''}">
+      <span class="pg-deck-label">${label}</span>
+      <div class="pg-deck-actions">${actions}</div>
+    </div>`;
+  }
+
+  private banner(kind: 'warn' | 'critical' | 'info', ic: string, title: string, sub: string, actions = ''): string {
+    return `<div class="pg-banner is-${kind}">
+      <span class="pg-banner-ic">${ic}</span>
+      <div class="pg-banner-main">
+        <div class="pg-banner-title">${title}</div>
+        ${sub ? `<div class="pg-banner-sub">${sub}</div>` : ''}
+      </div>
+      ${actions ? `<div class="pg-banner-actions">${actions}</div>` : ''}
+    </div>`;
+  }
+
+  // ── Tab: Trial Control ──────────────────────────────────────────────────────
+
+  private pageTrial(): string {
+    const s = this.state;
+    const p = s.currentParams;
+
+    const stepIndex =
+      s.phase === 'calibration' ? 0 : s.phase === 'prediction' ? 1 : s.phase === 'autonomous_trial' ? 2 : s.phase === 'crisis' ? 3 : -1;
+    const steps: [string, string][] = [
+      ['Calibration', s.phase === 'calibration' ? `${s.calibrationPulsesDone}/${s.calibrationTarget}` : ''],
+      ['Prediction', ''],
+      ['Autonomous trial', ''],
+      [s.phase === 'crisis' ? 'Final pulse' : 'Complete', ''],
+    ];
+    const stepper = steps
+      .map(([label, note], i) => {
+        const cls = i < stepIndex ? ' is-done' : i === stepIndex ? ' is-current' : '';
+        return `<li class="pg-step${cls}"><span class="pg-step-n">${i < stepIndex ? ICON.check : i + 1}</span><span>${label}${note ? ` <span class="pg-step-note">${note}</span>` : ''}</span></li>`;
+      })
+      .join('');
+
+    const stage: string[] = [];
+
+    if (s.inactivityDisplayVisible) {
+      stage.push(this.banner('warn', ICON.warn, 'OPERATOR INACTIVITY: 02:16', 'TRIAL READINESS MAY BE AFFECTED · RESPONSE LATENCY LOGGED'));
+    }
+
+    if (s.calibrationNotice && s.phase === 'calibration') {
+      stage.push(this.banner('info', ICON.info, 'CALIBRATION SAMPLING REQUIREMENT', esc(s.calibrationNotice)));
+    }
+
+    if (s.phase === 'prediction' && s.predictedPulse?.visible) {
+      const pp = s.predictedPulse.params;
+      stage.push(`<div class="pg-banner is-predict">
+        <span class="pg-banner-ic">${ICON.spark}</span>
+        <div class="pg-banner-main">
+          <div class="pg-banner-title">PREDICTIVE ASSIST · SEQUENCE PRE-STAGED <span class="pg-conf">CONFIDENCE ${s.predictedPulse.confidence.toFixed(1)}%</span></div>
+          <div class="pg-predict-vals">
+            <span><small>Duration</small><b>${pp.durationMs} ms</b></span>
+            <span><small>Interval</small><b>${pp.intervalSec.toFixed(1)} s</b></span>
+            <span><small>Intensity</small><b>${pp.intensityMv} mV</b></span>
+          </div>
+          <div class="pg-banner-sub">${esc(s.predictedPulse.rationale)}</div>
+        </div>
+      </div>`);
+    } else if (s.phase === 'prediction' && s.predictionWaitingForIntent) {
+      stage.push(
+        this.banner(
+          'info',
+          ICON.info,
+          'QUEUE CLEARED — AWAITING OPERATOR INPUT',
+          'Predictive staging paused while operator remains undecided. Adjust a parameter or send a pulse to proceed.',
+        ),
+      );
+    }
+
+    if (s.operatorWarningVisible && !s.operatorWarningMinimized) {
+      stage.push(`<div class="pg-banner is-critical is-op">
+        <span class="pg-banner-ic">${ICON.crit}</span>
+        <div class="pg-banner-main">
+          <div class="pg-banner-title">PATHWAY INTEGRITY ALERT — CLASSIFICATION: <span class="pg-em">OPERATOR DESIGNED</span></div>
+          <div class="pg-banner-sub">Colony C-44 is routing directly across the high-potential damaging band toward the reward signal. Outer cellular membranes are losing definition and breaking apart.</div>
+          ${
+            s.operatorWarningExpanded
+              ? `<div class="pg-warning-detail">
+                  ROUTE SOURCE: OPERATOR PROTOCOL #409-C44 (AUTHOR: J. MERCER)<br/>
+                  REWARD POTENTIAL NODE: SECTOR D4 (ACTIVE AT 92.0% CERTIFICATION)<br/>
+                  INTERVENING FIELD: 118 mV DAMAGING GRADIENT · OUTER CELL LYSIS: ${(100 - s.colonyIntegrity).toFixed(1)}%<br/>
+                  NOTE: MANUAL INTERVENTION VOIDS CERTIFICATION.
+                </div>`
+              : ''
+          }
+        </div>
+        <div class="pg-banner-actions is-col">
+          <button class="pg-btn sm" type="button" data-action="read-op-warning">${s.operatorWarningExpanded ? 'Hide Details' : 'Read Details'}</button>
+          <button class="pg-btn sm ghost" type="button" data-action="minimize-op-warning">Minimize</button>
+        </div>
+      </div>`);
+    } else if (s.operatorWarningVisible && s.operatorWarningMinimized) {
+      stage.push(`<div class="pg-minimized">
+        <span>Pathway Alert [OPERATOR DESIGNED] minimized.</span>
+        <button class="pg-btn sm ghost" type="button" data-action="read-op-warning">Expand</button>
+      </div>`);
+    }
+
+    if (s.softwareShutdownMsg) {
+      stage.push(this.banner('warn', ICON.warn, 'SOFTWARE SHUTDOWN UNAVAILABLE', esc(s.softwareShutdownMsg)));
+    }
+
+    if (s.phase === 'crisis') {
+      const stressNote =
+        s.crisisWarningLevel === 0
+          ? 'Containment pressure rising. Final certification pulse queued.'
+          : s.crisisWarningLevel === 1
+            ? 'ENCLOSURE SEAL STRESS DETECTED — COLONY ACCUMULATING AGAINST GLASS.'
+            : 'CONTAINMENT INTEGRITY CRITICAL — CELLULAR SURGE IMMINENT.';
+      const charge = Math.round(s.finalPulseCharge * 100);
+      const finalTitle = !s.finalPulseArmed
+        ? 'FINAL CERTIFICATION PULSE STAGED — 98.0% → 100.0%'
+        : s.finalPulseCharge < 1
+          ? `FINAL PULSE ARMED — CAPACITOR CHARGING ${charge}%`
+          : 'FINAL PULSE AT FULL CHARGE — AWAITING TRANSMISSION';
+      stage.push(`<div class="pg-banner is-critical is-final">
+        <span class="pg-banner-ic">${ICON.crit}</span>
+        <div class="pg-banner-main">
+          <div class="pg-banner-title">${finalTitle}</div>
+          <div class="pg-banner-sub">${stressNote}</div>
+          <div class="pg-banner-meta">${s.predictedPulse ? esc(s.predictedPulse.rationale) : 'PROMOTION STATUS: PENDING → APPROVED ON COMPLETION'}</div>
+        </div>
+      </div>`);
+    }
+
+    // The trial's controls sit in a bar pinned to the bottom of the page, so the action
+    // stays on screen however many alerts are stacked above it
+    const differs = s.predictedPulse ? !sameParams(p, s.predictedPulse.params) : false;
+    const shutdownBtn =
+      '<button class="pg-btn" type="button" data-action="software-shutdown">Attempt Orderly Software Shutdown</button>';
+    // The bench recharges after each pulse: the pulse action waits it out and counts down
+    const wait = this.recharging() ? ' disabled' : '';
+    const enterKey = this.recharging() ? this.rechargeNote() : this.kbd('Enter');
+    let deck = '';
+    if (s.phase === 'calibration') {
+      deck = this.deck(
+        'Calibration pulse',
+        `<button class="pg-btn primary lg" type="button" data-action="send-manual"${wait}>Send Calibration Pulse <span class="pg-count">${s.calibrationPulsesDone}/${s.calibrationTarget}</span>${enterKey}</button>`,
+      );
+    } else if (s.phase === 'prediction' && s.predictedPulse?.visible) {
+      deck = this.deck(
+        'Pre-staged sequence',
+        `<button class="pg-btn primary lg" type="button" data-action="accept-prediction"${wait}>Accept Predicted Pulse ${enterKey}</button>
+         <button class="pg-btn sm" type="button" data-action="send-manual"${wait}>${differs ? 'Send Edited Parameters' : 'Send Current Sliders'}</button>
+         <button class="pg-btn sm ghost" type="button" data-action="clear-prediction">Clear Queue</button>`,
+      );
+    } else if (s.phase === 'prediction' && s.predictionStep >= 2) {
+      deck = this.deck(
+        'Autonomous trial',
+        `<button class="pg-btn primary lg" type="button" data-action="start-trial"${wait}>Initiate Autonomous Certification Trial ${enterKey}</button>`,
+      );
+    } else if (s.phase === 'prediction') {
+      deck = this.deck('Pulse', `<button class="pg-btn primary lg" type="button" data-action="send-manual"${wait}>Send Pulse ${enterKey}</button>`);
+    } else if (s.phase === 'autonomous_trial') {
+      deck = this.deck(
+        'Autonomous trial',
+        `<button class="pg-btn primary lg" type="button" data-action="send-next-pulse"${wait}>Send Next Pulse ${enterKey}</button>${shutdownBtn}`,
+      );
+    } else if (s.phase === 'crisis') {
+      // A decision in three beats: arm, charge, transmit
+      const charge = Math.round(s.finalPulseCharge * 100);
+      const finalBtn = !s.finalPulseArmed
+        ? `<button class="pg-btn danger lg" type="button" data-action="send-next-pulse">Arm Final Pulse ${this.kbd('Enter')}</button>`
+        : s.finalPulseCharge < 1
+          ? `<button class="pg-btn danger lg is-charging" type="button" data-action="send-next-pulse" disabled>Charging Final Pulse <span class="pg-charge"><span style="width:${charge}%"></span></span>${charge}%</button>`
+          : `<button class="pg-btn danger lg is-armed" type="button" data-action="send-next-pulse">Transmit Final Pulse ${this.kbd('Enter')}</button>`;
+      const label = !s.finalPulseArmed ? 'Final certification pulse' : s.finalPulseCharge < 1 ? 'Final pulse charging' : 'Final pulse at full charge';
+      deck = this.deck(label, `${finalBtn}${shutdownBtn}`, true);
+    }
+
+    const param = (
+      name: string,
+      inputId: string,
+      valId: string,
+      value: string,
+      min: string,
+      max: string,
+      attrs: string,
+    ) => `<div class="pg-param">
+        <div class="pg-param-top"><label for="${inputId}">${name}</label><output class="pg-param-val" id="${valId}">${value}</output></div>
+        <input class="pg-range" id="${inputId}" type="range" ${attrs} />
+        <div class="pg-param-scale"><span>${min}</span><span>${max}</span></div>
+      </div>`;
+
+    const rows = s.pulseHistory
+      .slice(-6)
+      .reverse()
+      .map((r) => {
+        const outcome = r.outcome.replace(/_/g, ' ');
+        return `<tr>
+          <td class="pg-num">#${r.id}</td>
+          <td>${esc(r.timestamp)}</td>
+          <td class="pg-num">${r.params.durationMs} ms · ${r.params.intervalSec.toFixed(1)} s · ${r.params.intensityMv} mV</td>
+          <td><span class="pg-chip ${outcome.includes('cleared') ? '' : outcome.includes('match') || outcome.includes('accepted') ? 'ok' : 'info'}">${outcome}</span></td>
+        </tr>`;
+      })
+      .join('');
+
+    return `<div class="pg" data-theme="dark">
+      <header class="pg-head">
+        <div class="pg-brand">${FAV.trial}<div><div class="pg-brand-name">Veridian Trial Suite</div><div class="pg-brand-sub">Specimen C-44 · Lab 4B</div></div></div>
+        <ol class="pg-stepper">${stepper}</ol>
+        <span class="pg-user"><span class="pg-avatar">JM</span>Dr. Jude Mercer</span>
+      </header>
+      <div class="pg-body">
+        ${stage.join('')}
+        <div class="pg-grid-2">
+          <section class="pg-card">
+            <div class="pg-card-head"><h2>Electrical Pulse Parameters</h2><span class="pg-card-tag">Staged on bench</span></div>
+            ${param('Pulse Duration', 'param-duration', 'val-duration', `${p.durationMs} ms`, '120 ms', '600 ms', `min="120" max="600" step="10" value="${p.durationMs}"`)}
+            ${param('Pulse Interval', 'param-interval', 'val-interval', `${p.intervalSec.toFixed(1)} s`, '1.0 s', '5.0 s', `min="1.0" max="5.0" step="0.1" value="${p.intervalSec}"`)}
+            ${param('Field Intensity', 'param-intensity', 'val-intensity', `${p.intensityMv} mV`, '40 mV', '140 mV', `min="40" max="140" step="5" value="${p.intensityMv}"`)}
+            <button class="pg-link" type="button" data-nav="open-site" data-site="safety">HV-400 power supply safety manual →</button>
+          </section>
+
+          <section class="pg-card">
+            <div class="pg-card-head"><h2>Certification &amp; Colony Metrics</h2></div>
+            <div class="pg-cert">
+              <div class="pg-cert-num">${s.certificationPct.toFixed(1)}<span>%</span></div>
+              <div class="pg-cert-label">Operator Certification</div>
+            </div>
+            <div class="pg-bar"><div class="pg-bar-fill${s.rewardSignalActive ? ' is-warn' : ''}" style="width:${Math.min(100, s.certificationPct)}%"></div><span class="pg-bar-goal" style="left:92%" title="Reward signal activates at 92%"></span></div>
+            <div class="pg-bar-scale"><span>0</span><span>92% reward signal</span><span>100%</span></div>
+            <dl class="pg-kv">
+              <div><dt>Promotion ($30,000 + Renewal)</dt><dd><span class="pg-chip">PENDING</span></dd></div>
+              <div><dt>Colony Reward Signal</dt><dd><span class="pg-chip${s.rewardSignalActive ? ' warn' : ''}">${s.rewardSignalActive ? 'ACTIVE' : 'PENDING'}</span></dd></div>
+              <div><dt>Colony Compliance Score</dt><dd class="pg-num">${s.colonyComplianceScore.toFixed(1)}</dd></div>
+              <div><dt>Outer Cell Membrane Integrity</dt><dd class="pg-num${s.colonyIntegrity < 75 ? ' is-warn' : ''}">${Math.round(s.colonyIntegrity)}%</dd></div>
+              ${
+                s.phase === 'crisis'
+                  ? `<div><dt>Enclosure Seal Stress</dt><dd class="pg-num is-warn">${Math.min(99, Math.round(s.containmentStress))}%</dd></div>`
+                  : ''
+              }
+            </dl>
+            <p class="pg-footnote">MANUAL INTERVENTION VOIDS CERTIFICATION · DEADLINE 06:00 AM</p>
+          </section>
+        </div>
+
+        ${deck}
+
+        <section class="pg-card">
+          <div class="pg-card-head"><h2>Recent Pulse Queue</h2><span class="pg-card-tag">${s.pulseHistory.length} transmitted</span></div>
+          <table class="pg-table">
+            <thead><tr><th>ID</th><th>Time</th><th>Parameters</th><th>Disposition</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="4" class="pg-empty-cell">No pulses transmitted in current session.</td></tr>'}</tbody>
+          </table>
+        </section>
+      </div>
+    </div>`;
+  }
 }
