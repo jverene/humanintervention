@@ -302,9 +302,15 @@ export class LabBrowser {
   private starred = new Set<MonitorTabId>(SITE_LIST.map((s) => s.id));
   private likedPosts = new Set<string>();
   private expandedPosts = new Set<FeedPostId>();
+
+  // Transient UI
+  private popover: string | null = null;
+  private menus: Menu[] = [];
+  private omniText: string | null = null;
   private reloading = false;
   private toast: { text: string; n: number } | null = null;
   private toastTimer = 0;
+  private aboutOpen = false;
   private zoomBubbleUntil = 0;
 
   // Render hygiene: only repaint when the markup really changed, and never while
@@ -749,5 +755,226 @@ export class LabBrowser {
       ${starred.length === 0 ? '<span class="br-bm-empty">No bookmarks</span>' : ''}
       ${withHideButton ? `<button class="br-bm-manage" type="button" data-nav="toggle-bookmarks" title="Hide bookmarks bar">${ICON.dots}</button>` : ''}
     </div>`;
+  }
+
+  private buildSuggestions(text: string): string {
+    const q = text.trim().toLowerCase();
+    const siteRow = (site: SiteMeta) =>
+      `<div class="br-suggest-row" data-nav="open-site" data-site="${site.id}"><span class="br-suggest-ic">${site.fav}</span><span class="br-suggest-url">${site.url}</span><span class="br-suggest-title">${esc(site.title)}</span></div>`;
+    if (!q) {
+      return SITE_LIST.map(siteRow).join('');
+    }
+    const rows: string[] = [];
+    for (const site of SITE_LIST) {
+      const haystack = `${site.url} ${site.title} ${site.keywords.join(' ')}`.toLowerCase();
+      if (haystack.includes(q)) rows.push(siteRow(site));
+    }
+    const isUrl = looksLikeUrl(q);
+    rows.push(
+      `<div class="br-suggest-row" data-nav="suggest-search" data-query="${esc(text.trim())}"><span class="br-suggest-ic">${isUrl ? ICON.globe : ICON.search}</span><span class="br-suggest-url">${isUrl ? esc(text.trim()) : `Search Veridian for “${esc(text.trim())}”`}</span></div>`,
+    );
+    return rows.join('');
+  }
+
+  private paintSuggestions(): void {
+    const box = this.root.querySelector('.br-suggest');
+    if (!box) return;
+    box.classList.remove('hidden');
+    box.innerHTML = this.buildSuggestions(this.omniText ?? '');
+  }
+
+  private pageInfoHtml(): string {
+    const site = this.currentSite();
+    const local = this.viewingLocal ? this.localTab : null;
+    if (!site) {
+      return `<div class="br-info" data-popover-root>
+        <div class="br-info-title">${ICON.info} ${esc(local?.title ?? 'New Tab')}</div>
+        <div class="br-info-row">This is a secure browser page</div>
+      </div>`;
+    }
+    return `<div class="br-info" data-popover-root>
+      <div class="br-info-title">${ICON.lock} ${site.host}</div>
+      <div class="br-info-row is-strong">${ICON.ok} Connection is secure</div>
+      <div class="br-info-sub">Certificate issued by Veridian Internal CA · Your sent information is private</div>
+      <div class="br-info-row">${ICON.cookie} Cookies and site data · 4 files</div>
+      <div class="br-info-row">${ICON.sliders} Permissions · Notifications: Block</div>
+    </div>`;
+  }
+
+  private aboutHtml(): string {
+    return `<div class="br-dialog-backdrop">
+      <div class="br-dialog" role="dialog" aria-label="About Google Chrome">
+        ${chromeLogo('br-dialog-logo')}
+        <div class="br-dialog-title">Google Chrome</div>
+        <div class="br-dialog-sub">Version 131.0.6778.86 (Official Build) (arm64)</div>
+        <p class="br-dialog-text">This workstation is managed by Veridian Bio-Automation IT. Updates are installed automatically.</p>
+        <button class="br-dialog-btn" type="button" data-nav="close-about">OK</button>
+      </div>
+    </div>`;
+  }
+
+  // ── Menus ───────────────────────────────────────────────────────────────────
+
+  private buildMenus(): Menu[] {
+    const s = this.state;
+    const focused = document.activeElement;
+    const editable = !!focused && focused !== document.body && this.root.contains(focused) && isTextInput(focused);
+    const recent: NavEntry[] = [];
+    const currentKey = this.locationKey();
+    for (let i = this.navStack.length - 1; i >= 0 && recent.length < 8; i--) {
+      const entry = this.navStack[i];
+      if (navKey(entry) !== currentKey && !recent.some((r) => navKey(r) === navKey(entry))) recent.push(entry);
+    }
+    const starred = SITE_LIST.filter((site) => this.starred.has(site.id));
+    const zoomLabel = Math.round(this.pageZoom * 100);
+    const maxZoom = ZOOM_STEPS.length - 1;
+    const at = ZOOM_STEPS.indexOf(this.pageZoom);
+    const print = () => this.showToast('Printing is disabled on certification workstations (IT policy 7.3).');
+
+    const historyItems: MenuEntry[] = [
+      ...recent.map((entry) => ({ label: this.entryTitle(entry), run: () => this.goTo(entry) })),
+      { label: 'Show Full History', run: () => this.openLocal('history') },
+    ];
+
+    return [
+      {
+        id: 'file',
+        label: 'File',
+        items: [
+          { label: 'New Tab', run: () => this.openLocal('ntp') },
+          {
+            label: 'New Window',
+            run: () => {
+              this.openLocal('ntp');
+              this.showToast('Only one browser window is available on this workstation.');
+            },
+          },
+          null,
+          {
+            label: 'Close Tab',
+            disabled: !(this.viewingLocal && this.localTab) && s.openTabs.length === 0,
+            run: () => this.closeCurrentTab(),
+          },
+          { label: 'Close Window', run: () => this.cb.onStepBack() },
+          null,
+          { label: 'Print…', shortcut: '⌘P', run: print },
+        ],
+      },
+      {
+        id: 'edit',
+        label: 'Edit',
+        items: [
+          { label: 'Undo', shortcut: '⌘Z', disabled: !editable, run: () => document.execCommand('undo') },
+          { label: 'Redo', shortcut: '⇧⌘Z', disabled: !editable, run: () => document.execCommand('redo') },
+          null,
+          { label: 'Cut', shortcut: '⌘X', disabled: !editable, run: () => document.execCommand('cut') },
+          { label: 'Copy', shortcut: '⌘C', disabled: !editable, run: () => document.execCommand('copy') },
+          { label: 'Paste', shortcut: '⌘V', disabled: !editable, run: () => void this.pasteFromClipboard() },
+        ],
+      },
+      {
+        id: 'view',
+        label: 'View',
+        items: [
+          { label: 'Always Show Bookmarks Bar', checked: this.alwaysShowBookmarks, run: () => { this.alwaysShowBookmarks = !this.alwaysShowBookmarks; } },
+          { label: 'Always Show Full URLs', checked: this.showFullUrl, run: () => { this.showFullUrl = !this.showFullUrl; } },
+          null,
+          { label: 'Reload This Page', shortcut: '⌘R', run: () => this.reload() },
+          null,
+          { label: 'Actual Size', shortcut: '⌘0', disabled: this.pageZoom === 1, run: () => this.setZoom(1) },
+          { label: 'Zoom In', shortcut: '⌘ +', disabled: at >= maxZoom, run: () => this.setZoom(ZOOM_STEPS[Math.min(maxZoom, at + 1)]) },
+          { label: 'Zoom Out', shortcut: '⌘ −', disabled: at <= 0, run: () => this.setZoom(ZOOM_STEPS[Math.max(0, at - 1)]) },
+          null,
+          {
+            label: this.fullscreen ? 'Exit Full Screen' : 'Enter Full Screen',
+            run: () => { this.fullscreen = !this.fullscreen; },
+          },
+        ],
+      },
+      { id: 'history', label: 'History', items: historyItems },
+      {
+        id: 'bookmarks',
+        label: 'Bookmarks',
+        items: starred.length
+          ? starred.map((site) => ({ label: site.title, run: () => this.openSite(site) }))
+          : [{ label: 'No Bookmarks', disabled: true, run: () => undefined }],
+      },
+      {
+        id: 'window',
+        label: 'Window',
+        items: [
+          { label: 'Minimize', run: () => this.cb.onStepBack() },
+          {
+            label: 'Zoom',
+            run: () => { this.fullscreen = !this.fullscreen; },
+          },
+          null,
+          ...s.openTabs.map((id) => ({
+            label: SITE[id].title,
+            checked: !this.viewingLocal && s.activeTab === id,
+            run: () => this.openSite(SITE[id]),
+          })),
+        ],
+      },
+      {
+        id: 'help',
+        label: 'Help',
+        items: [
+          {
+            label: 'About Google Chrome',
+            run: () => { this.aboutOpen = true; },
+          },
+        ],
+      },
+      {
+        id: 'more',
+        items: [
+          { label: 'New Tab', run: () => this.openLocal('ntp') },
+          { label: 'History', run: () => this.openLocal('history') },
+          null,
+          { label: 'Print…', shortcut: '⌘P', run: print },
+          null,
+          { label: 'Zoom In', disabled: at >= maxZoom, run: () => this.setZoom(ZOOM_STEPS[Math.min(maxZoom, at + 1)]) },
+          { label: 'Zoom Out', disabled: at <= 0, run: () => this.setZoom(ZOOM_STEPS[Math.max(0, at - 1)]) },
+          { label: `Zoom Level  ${zoomLabel}%`, disabled: true, run: () => undefined },
+          null,
+          { label: 'About Google Chrome', run: () => { this.aboutOpen = true; } },
+        ],
+      },
+    ];
+  }
+
+  private async pasteFromClipboard(): Promise<void> {
+    const target = document.activeElement;
+    if (!(target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement)) return;
+    try {
+      const text = await navigator.clipboard.readText();
+      const start = target.selectionStart ?? target.value.length;
+      const end = target.selectionEnd ?? start;
+      target.setRangeText(text, start, end, 'end');
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    } catch {
+      this.showToast('Paste is not available — clipboard access was denied.');
+    }
+  }
+
+  private entryTitle(entry: NavEntry): string {
+    if (entry.local) return `${LOCAL_TITLE[entry.local]}${entry.query ? ` — ${truncate(entry.query, 22)}` : ''}`;
+    return entry.tab ? SITE[entry.tab].title : '';
+  }
+
+  private popoverHtml(menu: Menu, alignRight = false): string {
+    const rows = menu.items
+      .map((entry, i) =>
+        entry === null
+          ? '<div class="br-menu-sep"></div>'
+          : `<button class="br-menu-item${entry.disabled ? ' is-disabled' : ''}" type="button" data-menu-run="${menu.id}:${i}"${entry.disabled ? ' disabled' : ''}>
+              <span class="br-menu-check">${entry.checked ? ICON.check : ''}</span>
+              <span class="br-menu-label">${esc(entry.label)}</span>
+              <span class="br-menu-key">${entry.shortcut ? esc(entry.shortcut) : ''}</span>
+            </button>`,
+      )
+      .join('');
+    return `<div class="br-menu-pop${alignRight ? ' align-right' : ''}" data-popover-root>${rows}</div>`;
   }
 }
