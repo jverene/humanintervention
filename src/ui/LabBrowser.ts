@@ -271,6 +271,33 @@ function navKey(e: NavEntry): string {
   return e.local ? `local:${e.local}${e.query ? `:${e.query}` : ''}` : `tab:${e.tab}`;
 }
 
+function freshDino(): DinoState {
+  return { y: 0, vy: 0, running: false, alive: true, jumped: false, x: 1, speed: 0.34, score: 0, hi: 0 };
+}
+
+interface DinoState {
+  y: number;
+  vy: number;
+  running: boolean;
+  alive: boolean;
+  /** Has left the ground at least once this run (hides the jump hint). */
+  jumped: boolean;
+  x: number;
+  speed: number;
+  score: number;
+  hi: number;
+}
+
+interface DinoEls {
+  stage: HTMLElement;
+  dino: HTMLElement;
+  cactus: HTMLElement;
+  score: HTMLElement;
+  hi: HTMLElement;
+  over: HTMLElement;
+  hint: HTMLElement;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // LabBrowser — the workstation screen, drawn as a real desktop web browser.
 //
@@ -323,6 +350,12 @@ export class LabBrowser {
   private pending = false;
   private pointerDown = false;
   private pointerDownAt = 0;
+
+  // Offline dinosaur runner
+  private dino = freshDino();
+  private dinoRaf = 0;
+  private dinoLast = 0;
+  private dinoEl: DinoEls | null = null;
 
   constructor(state: GameState, root: HTMLElement, cb: LabBrowserCallbacks) {
     this.state = state;
@@ -1936,5 +1969,102 @@ export class LabBrowser {
         ${rows ? `<table class="pg-table pg-hist"><tbody>${rows}</tbody></table>` : '<p class="pg-empty">Your browsing history appears here.</p>'}
       </div>
     </div>`;
+  }
+
+  // ── Offline dinosaur ────────────────────────────────────────────────────────
+
+  private dinoInput(): void {
+    const d = this.dino;
+    if (!d.running || !d.alive) {
+      this.dino = freshDino();
+      this.dino.hi = d.hi;
+      this.dino.running = true;
+      this.render();
+      return;
+    }
+    if (d.y <= 0.001) {
+      d.vy = 0.98;
+      d.jumped = true;
+    }
+  }
+
+  /** Text of the hint inside the dinosaur stage; '' hides it. The jump tip only appears on the first run. */
+  private dinoHint(d: DinoState): string {
+    if (!d.alive) return '';
+    if (!d.running) return 'Press Space to play';
+    return d.jumped || d.hi > 0 ? '' : 'Space or click to jump';
+  }
+
+  private bindDino(): void {
+    this.dinoEl = null;
+    if (this.currentPageId() !== 'offline') return;
+    const q = (sel: string) => this.root.querySelector(sel) as HTMLElement | null;
+    const els = [q('.dino-stage'), q('.dino-emoji'), q('.dino-cactus'), q('.dino-cur'), q('.dino-hi'), q('.dino-over'), q('.dino-hint')];
+    if (els.every((el): el is HTMLElement => el !== null)) {
+      this.dinoEl = { stage: els[0], dino: els[1], cactus: els[2], score: els[3], hi: els[4], over: els[5], hint: els[6] };
+    }
+  }
+
+  private keepDinoRunning(): void {
+    if (this.dinoRaf === 0 && this.dino.running && this.dinoEl) this.startDinoLoop();
+  }
+
+  private startDinoLoop(): void {
+    cancelAnimationFrame(this.dinoRaf);
+    this.dinoLast = performance.now();
+    const step = (now: number) => {
+      const el = this.dinoEl;
+      const overlay = this.root.closest('.overlay-panel');
+      if (!el || !el.stage.isConnected) {
+        this.dinoRaf = 0;
+        this.dino.running = false;
+        return;
+      }
+      if (overlay?.classList.contains('hidden')) {
+        // Paused by stepping away: freeze in place and show the play hint for when the player returns
+        this.dinoRaf = 0;
+        this.dino.running = false;
+        this.paintDino(now);
+        return;
+      }
+      const dt = Math.min(0.05, (now - this.dinoLast) / 1000);
+      this.dinoLast = now;
+      const d = this.dino;
+      if (d.running && d.alive) {
+        d.vy -= 3.3 * dt;
+        d.y = Math.max(0, d.y + d.vy * dt);
+        if (d.y === 0) d.vy = Math.max(0, d.vy);
+        d.x -= d.speed * dt;
+        if (d.x < -0.12) {
+          d.x = 1.05 + Math.random() * 0.9;
+          d.speed = Math.min(0.82, d.speed + 0.014);
+        }
+        d.score += dt * 9;
+        if (d.x < 0.13 && d.x > -0.05 && d.y < 0.2) {
+          d.alive = false;
+          d.hi = Math.max(d.hi, Math.floor(d.score));
+        }
+      }
+      this.paintDino(now);
+      this.dinoRaf = requestAnimationFrame(step);
+    };
+    this.dinoRaf = requestAnimationFrame(step);
+  }
+
+  private paintDino(now: number): void {
+    const el = this.dinoEl;
+    if (!el) return;
+    const d = this.dino;
+    // A tiny two-frame run cycle while grounded; the jump rides on the same transform
+    const bob = d.running && d.alive && d.y <= 0 && Math.floor(now / 110) % 2 === 0 ? 3 : 0;
+    el.dino.style.transform = `translateY(${(-d.y * 150 - bob).toFixed(1)}px)`;
+    el.cactus.style.left = `${(d.x * 100).toFixed(2)}%`;
+    el.cactus.classList.toggle('is-paused', !d.running || !d.alive);
+    el.score.textContent = String(Math.floor(d.score)).padStart(5, '0');
+    el.hi.textContent = `HI ${String(d.hi).padStart(5, '0')}`;
+    el.over.classList.toggle('is-over', !d.alive);
+    const hint = this.dinoHint(d);
+    el.hint.textContent = hint;
+    el.hint.classList.toggle('hidden', !hint);
   }
 }
