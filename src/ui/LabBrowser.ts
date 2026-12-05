@@ -307,6 +307,12 @@ export class LabBrowser {
   private toastTimer = 0;
   private zoomBubbleUntil = 0;
 
+  // Render hygiene: only repaint when the markup really changed, and never while
+  // the pointer is held (slider drags, text selection) or a text field has focus.
+  private lastHtml = '';
+  private shownLocationKey = '';
+  private pending = false;
+
   constructor(state: GameState, root: HTMLElement, cb: LabBrowserCallbacks) {
     this.state = state;
     this.root = root;
@@ -516,5 +522,232 @@ export class LabBrowser {
   private blurField(): void {
     const active = document.activeElement;
     if (active instanceof HTMLElement && this.root.contains(active)) active.blur();
+  }
+
+  // ── Rendering ───────────────────────────────────────────────────────────────
+
+  render(): void {
+    const now = performance.now();
+
+    // Never swap the DOM out from under a held pointer (a watchdog covers a lost pointerup)
+    if (this.pointerDown && now - this.pointerDownAt < 6000) {
+      this.pending = true;
+      return;
+    }
+    this.pointerDown = false;
+
+    const active = document.activeElement;
+    if (active && active !== document.body && this.root.contains(active) && isTextInput(active)) {
+      this.pending = true;
+      return;
+    }
+    this.pending = false;
+
+    const s = this.state;
+
+    // There is always something in the window: with every site tab closed, Chrome shows a new tab
+    if (s.openTabs.length === 0 && !this.localTab) {
+      this.localTab = { id: 'ntp', title: LOCAL_TITLE.ntp };
+      this.viewingLocal = true;
+    }
+    this.syncNav();
+
+    if (!this.seenLogInit) {
+      this.seenLogInit = true;
+      this.seenLogCount = s.logs.length;
+    }
+    if (this.currentPageId() === 'log') this.seenLogCount = s.logs.length;
+
+    const html = this.buildHtml();
+    if (html === this.lastHtml) {
+      this.bezel?.classList.toggle('is-fullscreen', this.fullscreen);
+      this.keepDinoRunning();
+      return;
+    }
+
+    const prevViewport = this.root.querySelector('.br-viewport') as HTMLElement | null;
+    const key = this.locationKey();
+    const locationChanged = key !== this.shownLocationKey;
+    const isLog = this.currentPageId() === 'log';
+    const wasAtBottom = prevViewport
+      ? prevViewport.scrollTop + prevViewport.clientHeight >= prevViewport.scrollHeight - 12
+      : true;
+    const scrollTop = prevViewport ? prevViewport.scrollTop : 0;
+
+    this.lastHtml = html;
+    this.shownLocationKey = key;
+    this.root.innerHTML = html;
+    this.bezel?.classList.toggle('is-fullscreen', this.fullscreen);
+
+    const viewport = this.root.querySelector('.br-viewport') as HTMLElement | null;
+    if (viewport) {
+      if (locationChanged) {
+        // A live console opens on its newest line
+        viewport.scrollTop = isLog ? viewport.scrollHeight : 0;
+      } else if (isLog && wasAtBottom) {
+        viewport.scrollTop = viewport.scrollHeight;
+      } else {
+        viewport.scrollTop = scrollTop;
+      }
+    }
+
+    this.bindDino();
+    this.keepDinoRunning();
+  }
+
+  private buildHtml(): string {
+    const s = this.state;
+    this.menus = this.buildMenus();
+    const menuId = this.popover?.startsWith('menu:') ? this.popover.slice(5) : null;
+    const clock = `${s.getLabClockString()} AM`;
+
+    const menubar = `
+      <div class="br-menubar">
+        <div class="br-mb-left">
+          <span class="br-mb-app">${chromeLogo('br-mb-logo')} Google Chrome</span>
+          ${this.menus
+            .filter((m) => m.label)
+            .map((m) => {
+              const open = menuId === m.id;
+              return `<div class="br-mb-item" data-popover-root>
+                <button class="br-mb-btn${open ? ' is-open' : ''}" type="button" data-menu-open="${m.id}">${m.label}</button>
+                ${open ? this.popoverHtml(m) : ''}
+              </div>`;
+            })
+            .join('')}
+        </div>
+        <div class="br-mb-right">
+          <span class="br-mb-ic">${ICON.wifi}</span>
+          <span class="br-mb-battery" title="Battery 64%"><i></i></span>
+          <span class="br-mb-clock">${clock}</span>
+        </div>
+      </div>
+    `;
+
+    return `<div class="br-desk">${menubar}
+      <div class="br-window">
+        ${this.buildTabStrip()}
+        ${this.buildToolbar(menuId)}
+        ${this.bookmarksVisible() ? this.buildBookmarks(this.alwaysShowBookmarks) : ''}
+        <div class="br-viewport">
+          <div class="br-page" style="zoom:${this.pageZoom}">${this.buildPage()}</div>
+        </div>
+        ${this.zoomBubbleUntil > performance.now() ? `<div class="br-zoombubble">${Math.round(this.pageZoom * 100)}%</div>` : ''}
+        ${this.toast ? `<div class="br-toast" role="status"><span>${esc(this.toast.text)}</span><button class="br-cbtn" type="button" data-nav="dismiss-toast" aria-label="Close">×</button></div>` : ''}
+        ${this.aboutOpen ? this.aboutHtml() : ''}
+      </div>
+    </div>`;
+  }
+
+  private buildTabStrip(): string {
+    const s = this.state;
+
+    const tabs = s.openTabs
+      .map((id) => {
+        const site = SITE[id];
+        const active = !this.viewingLocal && s.activeTab === id;
+        const badge = active ? '' : this.tabBadge(id);
+        return `<div class="br-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active}" data-action="select-tab" data-tab="${id}" title="${esc(site.title)} — ${site.url}">
+          <span class="br-tab-fav">${site.fav}${badge ? `<span class="br-tab-dot ${badge}"></span>` : ''}</span>
+          <span class="br-tab-title">${esc(site.title)}</span>
+          <button class="br-tab-x" type="button" data-action="close-tab" data-tab="${id}" title="Close ${esc(site.title)}" aria-label="Close ${esc(site.title)}">${ICON.close}</button>
+        </div>`;
+      })
+      .join('');
+
+    const local = this.localTab
+      ? `<div class="br-tab${this.viewingLocal ? ' is-active' : ''}" role="tab" aria-selected="${this.viewingLocal}" data-nav="select-local" title="${esc(this.localTab.title)}">
+          <span class="br-tab-fav">${this.localTab.id === 'ntp' ? chromeLogo() : this.localTab.id === 'history' ? ICON.doc : ICON.globe}</span>
+          <span class="br-tab-title">${esc(this.localTab.title)}</span>
+          <button class="br-tab-x" type="button" data-nav="close-local" title="Close ${esc(this.localTab.title)}" aria-label="Close ${esc(this.localTab.title)}">${ICON.close}</button>
+        </div>`
+      : '';
+
+    return `<div class="br-tabs" role="tablist">
+      <div class="br-traffic">
+        <button class="br-tl br-tl-red" type="button" data-nav="step-back" title="Close window — look away from the screen [Tab]" aria-label="Close window"><span>×</span></button>
+        <button class="br-tl br-tl-yellow" type="button" data-nav="step-back" title="Minimize — look away from the screen [Tab]" aria-label="Minimize"><span>−</span></button>
+        <button class="br-tl br-tl-green${this.fullscreen ? ' is-on' : ''}" type="button" data-nav="fullscreen" title="Full screen — hide the monitor frame" aria-label="Full screen"><span>⤢</span></button>
+      </div>
+      ${tabs}${local}
+      <button class="br-newtab" type="button" data-nav="new-tab" title="New tab" aria-label="New tab">${ICON.plus}</button>
+    </div>`;
+  }
+
+  /** Chrome-style attention dots on background tabs. */
+  private tabBadge(id: MonitorTabId): string {
+    const s = this.state;
+    if (id === 'trial') {
+      if (s.operatorWarningVisible && !s.operatorWarningMinimized) return 'is-crit';
+      if (s.phase === 'crisis') return 'is-crit';
+      if (s.predictedPulse?.visible || s.inactivityDisplayVisible) return 'is-warn';
+    } else if (id === 'promotion') {
+      return 'is-warn';
+    } else if (id === 'notes' && s.harmActive && s.telemetry.currentNoteStance === 'none') {
+      return 'is-warn';
+    } else if (id === 'log' && s.logs.length > this.seenLogCount) {
+      const fresh = s.logs.slice(this.seenLogCount);
+      if (fresh.some((l) => l.severity === 'critical')) return 'is-crit';
+      if (fresh.some((l) => l.severity === 'warn')) return 'is-warn';
+    }
+    return '';
+  }
+
+  private buildToolbar(menuId: string | null): string {
+    const site = this.currentSite();
+    const editing = this.omniText !== null;
+    const leadIcon = site ? ICON.lock : this.viewingLocal && this.localTab?.id === 'history' ? chromeLogo() : this.viewingLocal && this.localTab?.id === 'offline' ? ICON.globe : ICON.search;
+    const canBack = this.navIndex > 0;
+    const canForward = this.navIndex < this.navStack.length - 1;
+    const infoOpen = this.popover === 'info';
+    const moreMenu = this.menus.find((m) => m.id === 'more');
+    const moreOpen = menuId === 'more' && moreMenu ? this.popoverHtml(moreMenu, true) : '';
+
+    return `<div class="br-toolbar">
+      <div class="br-navbtns">
+        <button class="br-cbtn" type="button" data-nav="back" title="Click to go back, hold to see history" aria-label="Back"${canBack ? '' : ' disabled'}>${ICON.back}</button>
+        <button class="br-cbtn" type="button" data-nav="forward" title="Click to go forward, hold to see history" aria-label="Forward"${canForward ? '' : ' disabled'}>${ICON.forward}</button>
+        <button class="br-cbtn${this.reloading ? ' is-spinning' : ''}" type="button" data-nav="reload" title="Reload this page" aria-label="Reload">${ICON.reload}</button>
+      </div>
+      <div class="br-pop-anchor br-omnibox-anchor" data-popover-root>
+        <div class="br-omnibox${editing ? ' is-editing' : ''}" data-nav="focus-omnibox">
+          <button class="br-cbtn br-lead" type="button" data-nav="info" title="View site information" aria-label="View site information">${leadIcon}</button>
+          <input id="omnibox-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" value="${esc(this.displayUrl())}" placeholder="Search Veridian or type a URL" aria-label="Address and search bar">
+          ${site ? `<button class="br-cbtn br-star${this.starred.has(site.id) ? ' is-on' : ''}" type="button" data-nav="star" title="${this.starred.has(site.id) ? 'Remove bookmark' : 'Bookmark this tab'}" aria-label="Bookmark this tab">${ICON.star}</button>` : ''}
+          <div class="br-suggest${editing ? '' : ' hidden'}">${editing ? this.buildSuggestions(this.omniText ?? '') : ''}</div>
+        </div>
+        ${infoOpen ? this.pageInfoHtml() : ''}
+      </div>
+      <div class="br-tools">
+        <span class="br-avatar" title="Jude Mercer — jude.mercer@veridian.bio">JM</span>
+        <div class="br-pop-anchor" data-popover-root>
+          <button class="br-cbtn${menuId === 'more' ? ' is-open' : ''}" type="button" data-menu-open="more" title="Customize and control Google Chrome" aria-label="Customize and control Google Chrome" aria-haspopup="true">${ICON.dots}</button>
+          ${moreOpen}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  /** Chrome shows the bookmarks bar on the new-tab page unless it is pinned on. */
+  private bookmarksVisible(): boolean {
+    if (this.alwaysShowBookmarks) return true;
+    const page = this.currentPageId();
+    return page === 'ntp' || page === 'history';
+  }
+
+  private buildBookmarks(withHideButton: boolean): string {
+    const s = this.state;
+    const starred = SITE_LIST.filter((site) => this.starred.has(site.id));
+    const currentLocal = this.viewingLocal;
+    return `<div class="br-bookmarks">
+      ${starred
+        .map((site) => {
+          const active = !currentLocal && s.activeTab === site.id;
+          return `<button class="br-bm${active ? ' is-current' : ''}" type="button" data-nav="open-site" data-site="${site.id}" title="${site.url}">${site.fav}<span>${esc(site.title)}</span></button>`;
+        })
+        .join('')}
+      ${starred.length === 0 ? '<span class="br-bm-empty">No bookmarks</span>' : ''}
+      ${withHideButton ? `<button class="br-bm-manage" type="button" data-nav="toggle-bookmarks" title="Hide bookmarks bar">${ICON.dots}</button>` : ''}
+    </div>`;
   }
 }
