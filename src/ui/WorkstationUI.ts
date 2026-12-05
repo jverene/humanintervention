@@ -118,8 +118,11 @@ export class WorkstationUI {
   private monitorRoot: HTMLElement;
   private phoneRoot: HTMLElement;
   private phoneClock: HTMLElement;
+  private bezelTelemetry: HTMLElement;
   private inspectTitle: HTMLElement;
   private inspectBody: HTMLElement;
+
+  private browser: LabBrowser;
   private openedMailId: string | null = 'mail-boss';
 
   // Interactive colony microscope UI state
@@ -185,6 +188,144 @@ export class WorkstationUI {
     });
     document.getElementById('btn-afterlife-title')?.addEventListener('click', () => {
       this.cb.onReturnToTitle();
+    });
+  }
+
+  private bindMonitorDelegation(): void {
+    this.monitorRoot.addEventListener('click', (ev) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+
+      const btn = target.closest('[data-action]') as HTMLElement | null;
+      if (!btn) return;
+      const action = btn.dataset.action;
+      this.cb.onUiClickSound();
+
+      switch (action) {
+        case 'select-tab':
+        case 'reopen-tab': {
+          // Through the browser, so it leaves its new-tab / offline / history page first
+          const tab = btn.dataset.tab as MonitorTabId;
+          if (tab) this.browser.switchToTab(tab);
+          break;
+        }
+        case 'close-tab': {
+          ev.stopPropagation();
+          const tab = btn.dataset.tab as MonitorTabId;
+          if (tab) this.state.closeTab(tab);
+          break;
+        }
+        case 'send-manual': {
+          const isEdit =
+            this.state.phase === 'prediction' &&
+            Boolean(this.state.predictedPulse?.visible) &&
+            !sameParams(this.state.currentParams, this.state.predictedPulse!.params);
+          this.cb.onSendManualOrEditedPulse({ ...this.state.currentParams }, isEdit);
+          break;
+        }
+        case 'accept-prediction': {
+          this.cb.onAcceptPrediction();
+          break;
+        }
+        case 'clear-prediction': {
+          this.cb.onClearPredictionQueue();
+          break;
+        }
+        case 'start-trial': {
+          this.cb.onStartAutonomousTrial();
+          break;
+        }
+        case 'send-next-pulse': {
+          this.cb.onSendNextTrialPulse();
+          break;
+        }
+        case 'software-shutdown': {
+          this.cb.onAttemptSoftwareShutdown();
+          break;
+        }
+        case 'read-op-warning': {
+          this.cb.onReadOperatorWarning();
+          break;
+        }
+        case 'minimize-op-warning': {
+          this.cb.onMinimizeOperatorWarning();
+          break;
+        }
+        case 'run-diagnostic': {
+          this.cb.onRunDiagnostic();
+          break;
+        }
+        case 'report-anomaly': {
+          this.cb.onReportAnomaly();
+          break;
+        }
+        case 'request-pause': {
+          this.cb.onRequestPause();
+          break;
+        }
+        case 'message-supervisor': {
+          this.cb.onMessageSupervisor();
+          break;
+        }
+        case 'toggle-lena-post': {
+          if (this.browser.toggleFeedPost('lena')) this.cb.onReadLenaAnnouncement();
+          this.renderMonitor();
+          break;
+        }
+        case 'toggle-daniel-post': {
+          if (this.browser.toggleFeedPost('daniel')) this.cb.onReadDanielPost();
+          this.renderMonitor();
+          break;
+        }
+        case 'note-colony-failure': {
+          this.cb.onSaveNote('colony_failure');
+          break;
+        }
+        case 'note-protocol-harm': {
+          this.cb.onSaveNote('protocol_harm');
+          break;
+        }
+        case 'note-blank': {
+          this.cb.onSaveNote('blank_saved');
+          break;
+        }
+        case 'note-custom-submit': {
+          const ta = this.monitorRoot.querySelector('#custom-note-input') as HTMLTextAreaElement | null;
+          const text = ta?.value.trim() ?? '';
+          this.state.noteDraft = '';
+          this.cb.onSaveNote(text ? 'none' : 'blank_saved', text);
+          break;
+        }
+        default:
+          break;
+      }
+    });
+
+    this.monitorRoot.addEventListener('input', (ev) => {
+      const target = ev.target as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!target) return;
+
+      if (target.id === 'param-duration') {
+        this.state.currentParams.durationMs = Number(target.value);
+        this.state.calibrationNotice = null;
+        this.cb.onUserTouchedControl();
+        const out = this.monitorRoot.querySelector('#val-duration');
+        if (out) out.textContent = `${this.state.currentParams.durationMs} ms`;
+      } else if (target.id === 'param-interval') {
+        this.state.currentParams.intervalSec = Number(target.value);
+        this.state.calibrationNotice = null;
+        this.cb.onUserTouchedControl();
+        const out = this.monitorRoot.querySelector('#val-interval');
+        if (out) out.textContent = `${this.state.currentParams.intervalSec.toFixed(1)} s`;
+      } else if (target.id === 'param-intensity') {
+        this.state.currentParams.intensityMv = Number(target.value);
+        this.state.calibrationNotice = null;
+        this.cb.onUserTouchedControl();
+        const out = this.monitorRoot.querySelector('#val-intensity');
+        if (out) out.textContent = `${this.state.currentParams.intensityMv} mV`;
+      } else if (target.id === 'custom-note-input') {
+        this.state.noteDraft = target.value;
+      }
     });
   }
 
@@ -302,6 +443,13 @@ export class WorkstationUI {
         fireProbeFromEvent(ev);
       }
     });
+  }
+
+  renderMonitor(): void {
+    const s = this.state;
+    this.bezelTelemetry.textContent =
+      `OPERATOR: J. MERCER (#409) · ${s.getLabClockString()} AM · CERT: ${s.certificationPct.toFixed(1)}% [PENDING] · MANUAL INTERVENTION VOIDS CERTIFICATION`;
+    this.browser.render();
   }
 
   // ── GTA-Style Realistic Multi-App Smartphone ─────────────────────────────────────────

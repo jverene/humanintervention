@@ -44,6 +44,22 @@
         <button id="btn-pause-trigger" class="corner-btn" type="button" title="Menu [Esc]">Menu</button>
       </div>
 
+      <!-- Interactive Monitor Interface (Focused Workstation Screen) -->
+      <div id="monitor-overlay" class="overlay-panel hidden" role="dialog" aria-label="Lab Workstation Monitor">
+        <div class="monitor-bezel">
+          <div class="monitor-bezel-top">
+            <span class="bezel-brand">VERIDIAN BIO-AUTOMATION // WORKSTATION 04-B</span>
+            <span class="bezel-motto">OBJECTIVE SYSTEMS. FAIRER OUTCOMES.</span>
+            <button id="btn-close-monitor" class="bezel-close" type="button">Step Back [Tab]</button>
+          </div>
+          <div id="monitor-screen-root" class="monitor-screen"></div>
+          <div class="monitor-bezel-bottom">
+            <span class="bezel-led"></span>
+            <span id="bezel-telemetry">OPERATOR: J. MERCER · SESSION AUTH: 03:12 · MANUAL INTERVENTION VOIDS CERTIFICATION</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Interactive Phone Interface -->
       <div id="phone-overlay" class="overlay-panel hidden" role="dialog" aria-label="Jude's Phone">
         <div class="phone-frame">
