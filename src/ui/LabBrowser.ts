@@ -220,6 +220,57 @@ const LOCAL_TITLE: Record<LocalPageId, string> = {
   history: 'History',
 };
 
+const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+const PDF_ZOOM_STEPS = [0.75, 1, 1.25, 1.5];
+
+const LEADERBOARD: [string, string, string, string][] = [
+  ['1', 'Dr. Lena Park', '100.0%', 'PUBLISHED'],
+  ['2', 'Dr. M. Okafor', '100.0%', 'CERTIFIED'],
+  ['3', 'Dr. S. Chen', '98.4%', 'CERTIFIED'],
+  ['4', 'Dr. R. Alverez', '94.1%', 'IN REVIEW'],
+  ['5', 'Dr. T. Lindqvist', '88.7%', 'ACTIVE'],
+];
+
+function esc(str: string): string {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function truncate(str: string, max: number): string {
+  return str.length > max ? `${str.slice(0, max - 1)}…` : str;
+}
+
+function isTextInput(el: Element): boolean {
+  if (el.tagName === 'TEXTAREA') return true;
+  if (el.tagName !== 'INPUT') return false;
+  const type = (el as HTMLInputElement).type;
+  return type === 'text' || type === 'search';
+}
+
+function looksLikeUrl(q: string): boolean {
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(q);
+}
+
+/** Resolve an address-bar query against the workstation's intranet sites. */
+function matchSite(raw: string): SiteMeta | null {
+  const q = raw.trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
+  if (!q) return null;
+  for (const site of SITE_LIST) {
+    const url = site.url.toLowerCase();
+    if (q === url || q.startsWith(url) || (q.includes('.') && url.startsWith(q))) return site;
+  }
+  const words = q.split(/[^a-z0-9-]+/).filter((w) => w.length >= 3);
+  // A long phrase is a search, not a shortcut to a site
+  if (words.length > 2) return null;
+  for (const site of SITE_LIST) {
+    if (words.some((w) => site.keywords.some((k) => k.startsWith(w)))) return site;
+  }
+  return null;
+}
+
+function navKey(e: NavEntry): string {
+  return e.local ? `local:${e.local}${e.query ? `:${e.query}` : ''}` : `tab:${e.tab}`;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // LabBrowser — the workstation screen, drawn as a real desktop web browser.
 //
@@ -230,4 +281,16 @@ const LOCAL_TITLE: Record<LocalPageId, string> = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export class LabBrowser {
+  private state: GameState;
+  private root: HTMLElement;
+  private bezel: HTMLElement | null;
+  private cb: LabBrowserCallbacks;
+
+  constructor(state: GameState, root: HTMLElement, cb: LabBrowserCallbacks) {
+    this.state = state;
+    this.root = root;
+    this.bezel = root.closest('.monitor-bezel') as HTMLElement | null;
+    this.cb = cb;
+    this.bindEvents();
+  }
 }
