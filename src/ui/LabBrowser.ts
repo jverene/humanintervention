@@ -1599,4 +1599,60 @@ export class LabBrowser {
       </div>
     </div>`;
   }
+
+  // ── Tab: Observation Notes (electronic lab notebook) ────────────────────────
+
+  private pageNotes(): string {
+    const s = this.state;
+    const entries = s.notes
+      .slice()
+      .reverse()
+      .map((n) => {
+        const tag =
+          n.stance === 'colony_failure'
+            ? '<span class="pg-chip crit">COLONY FAILURE</span>'
+            : n.stance === 'protocol_harm'
+              ? '<span class="pg-chip ok">PROTOCOL HARM</span>'
+              : n.stance === 'blank_saved'
+                ? '<span class="pg-chip">UNCLASSIFIED</span>'
+                : '<span class="pg-chip info">ROUTINE</span>';
+        return `<li class="pg-entry is-${n.stance}">
+          <div class="pg-entry-meta"><span>Entry #${n.id} · ${esc(n.time)} AM</span><span class="pg-chip-row">${tag}${n.revised ? '<span class="pg-chip">REVISED</span>' : ''}</span></div>
+          <p>${esc(n.text)}</p>
+        </li>`;
+      })
+      .join('');
+
+    const quick = s.harmActive
+      ? `<div class="pg-quick">
+          <button class="pg-btn" type="button" data-action="note-colony-failure">Log: “Colony failure — aberrant degradation near gradient boundary.”</button>
+          <button class="pg-btn" type="button" data-action="note-protocol-harm">${s.telemetry.everCalledColonyFailure ? 'Correct Note: ' : 'Log: '}“Protocol directs colony into self-damaging behaviour.”</button>
+          <button class="pg-btn ghost" type="button" data-action="note-blank">Leave Note Blank Temporarily</button>
+        </div>`
+      : `<p class="pg-dim">No cellular degradation flagged yet. Routine observations may be logged below.</p>`;
+
+    return `<div class="pg" data-theme="light">
+      <header class="pg-head">
+        <div class="pg-brand">${FAV.notes}<div><div class="pg-brand-name">Veridian ELN</div><div class="pg-brand-sub">Notebook: Mercer, J. › Specimen C-44</div></div></div>
+        <span class="pg-user"><span class="pg-avatar">JM</span>Dr. Jude Mercer</span>
+      </header>
+      <div class="pg-body pg-doc">
+        <h1 class="pg-title">Clinical Observation Record — Specimen C-44</h1>
+        <p class="pg-lede">Observation entries are archived permanently in the certification audit dossier.</p>
+
+        <section class="pg-card">
+          <h2 class="pg-h2">Log an observation</h2>
+          ${quick}
+          <label class="pg-field-label" for="custom-note-input">Enter clinical observation text:</label>
+          <textarea class="pg-textarea" id="custom-note-input" rows="3" placeholder="Record clinical note...">${esc(s.noteDraft)}</textarea>
+          <div class="pg-btn-row"><button class="pg-btn primary" type="button" data-action="note-custom-submit">Commit Custom Note</button></div>
+        </section>
+
+        <section class="pg-card">
+          <h2 class="pg-h2">Committed Entries <span class="pg-count">${s.notes.length}</span></h2>
+          ${entries ? `<ol class="pg-entries">${entries}</ol>` : '<p class="pg-empty">No observations committed yet.</p>'}
+        </section>
+      </div>
+    </div>`;
+  }
 }
