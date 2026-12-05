@@ -292,6 +292,9 @@ export class LabBrowser {
   private navStack: NavEntry[] = [];
   private navIndex = -1;
   private suppressNavKey: string | null = null;
+  private starred = new Set<MonitorTabId>(SITE_LIST.map((s) => s.id));
+  private likedPosts = new Set<string>();
+  private expandedPosts = new Set<FeedPostId>();
 
   constructor(state: GameState, root: HTMLElement, cb: LabBrowserCallbacks) {
     this.state = state;
@@ -299,6 +302,13 @@ export class LabBrowser {
     this.bezel = root.closest('.monitor-bezel') as HTMLElement | null;
     this.cb = cb;
     this.bindEvents();
+  }
+
+  /** Expand / collapse a feed announcement. Returns true when it is now expanded. */
+  toggleFeedPost(id: FeedPostId): boolean {
+    if (this.expandedPosts.has(id)) this.expandedPosts.delete(id);
+    else this.expandedPosts.add(id);
+    return this.expandedPosts.has(id);
   }
 
   // ── Navigation ──────────────────────────────────────────────────────────────
@@ -448,5 +458,19 @@ export class LabBrowser {
     this.localTab = { id: 'offline', title: truncate(label, 30), query: text };
     this.viewingLocal = true;
     this.render();
+  }
+
+  private toggleStar(): void {
+    if (this.currentSite()) {
+      const id = this.state.activeTab;
+      if (this.starred.has(id)) this.starred.delete(id);
+      else this.starred.add(id);
+    }
+  }
+
+  private toggleLike(post: string): void {
+    if (!post) return;
+    if (this.likedPosts.has(post)) this.likedPosts.delete(post);
+    else this.likedPosts.add(post);
   }
 }
