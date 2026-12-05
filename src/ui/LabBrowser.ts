@@ -318,6 +318,8 @@ export class LabBrowser {
   private lastHtml = '';
   private shownLocationKey = '';
   private pending = false;
+  private pointerDown = false;
+  private pointerDownAt = 0;
 
   constructor(state: GameState, root: HTMLElement, cb: LabBrowserCallbacks) {
     this.state = state;
@@ -332,6 +334,282 @@ export class LabBrowser {
     if (this.expandedPosts.has(id)) this.expandedPosts.delete(id);
     else this.expandedPosts.add(id);
     return this.expandedPosts.has(id);
+  }
+
+  // ── Events ──────────────────────────────────────────────────────────────────
+
+  private bindEvents(): void {
+    this.root.addEventListener('click', (ev) => this.onClick(ev));
+
+    this.root.addEventListener('pointerdown', () => {
+      this.pointerDown = true;
+      this.pointerDownAt = performance.now();
+    });
+    const release = () => {
+      if (!this.pointerDown) return;
+      this.pointerDown = false;
+      // The click is dispatched right after pointerup — repaint only once it has landed
+      if (this.pending) {
+        this.pending = false;
+        window.setTimeout(() => this.render(), 0);
+      }
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('blur', release);
+
+    this.root.addEventListener('focusin', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.id === 'omnibox-input') {
+        // Like Chrome: one click focuses the address bar and selects the whole URL
+        this.omniText = (t as HTMLInputElement).value;
+        (t as HTMLInputElement).select();
+        this.root.querySelector('.br-omnibox')?.classList.add('is-editing');
+        this.paintSuggestions();
+      }
+    });
+
+    this.root.addEventListener('focusout', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (!isTextInput(t)) return;
+      if (t.id === 'omnibox-input') {
+        this.omniText = null;
+        (t as HTMLInputElement).value = this.displayUrl();
+        this.root.querySelector('.br-omnibox')?.classList.remove('is-editing');
+        this.lastHtml = '';
+      }
+      window.setTimeout(() => this.render(), 0);
+    });
+
+    this.root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.id === 'omnibox-input') {
+        this.omniText = (t as HTMLInputElement).value;
+        this.paintSuggestions();
+      }
+    });
+
+    this.root.addEventListener('keydown', (ev) => {
+      const t = ev.target as HTMLElement;
+      const isOmni = t.id === 'omnibox-input';
+      const isSearch = t instanceof HTMLElement && t.dataset.navInput === 'search';
+      if (!isOmni && !isSearch) return;
+      const input = t as HTMLInputElement;
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.submitAddress(input.value);
+      } else if (ev.key === 'Escape') {
+        // Escape inside an address / search box only reverts that box
+        ev.preventDefault();
+        ev.stopPropagation();
+        input.value = isOmni ? this.displayUrl() : '';
+        input.blur();
+      }
+    });
+
+    // Keep the address bar focused while a suggestion is clicked
+    this.root.addEventListener('mousedown', (ev) => {
+      if ((ev.target as HTMLElement | null)?.closest('.br-suggest-row')) ev.preventDefault();
+    });
+
+    document.addEventListener(
+      'pointerdown',
+      (ev) => {
+        if (!this.popover) return;
+        if ((ev.target as HTMLElement | null)?.closest('[data-popover-root]')) return;
+        this.popover = null;
+        window.setTimeout(() => this.render(), 0);
+      },
+      true,
+    );
+
+    document.addEventListener('keydown', (ev) => this.onShortcut(ev));
+  }
+
+  private onClick(ev: MouseEvent): void {
+    const target = ev.target as HTMLElement | null;
+    if (!target) return;
+
+    const itemBtn = target.closest('[data-menu-run]') as HTMLElement | null;
+    if (itemBtn) {
+      const sep = itemBtn.dataset.menuRun?.lastIndexOf(':') ?? -1;
+      const id = itemBtn.dataset.menuRun?.slice(0, sep) ?? '';
+      const entry = this.menus.find((m) => m.id === id)?.items[Number(itemBtn.dataset.menuRun?.slice(sep + 1))];
+      this.cb.onUiClickSound();
+      this.popover = null;
+      if (entry && !entry.disabled) entry.run();
+      this.render();
+      return;
+    }
+
+    const openBtn = target.closest('[data-menu-open]') as HTMLElement | null;
+    if (openBtn) {
+      const id = `menu:${openBtn.dataset.menuOpen}`;
+      this.cb.onUiClickSound();
+      this.popover = this.popover === id ? null : id;
+      this.render();
+      return;
+    }
+
+    const nav = target.closest('[data-nav]') as HTMLElement | null;
+    if (!nav) return;
+    const act = nav.dataset.nav ?? '';
+    const site = nav.dataset.site ? SITE[nav.dataset.site as MonitorTabId] : null;
+
+    // Clicking the address bar itself is handled natively (focus); everything else plays the UI tick
+    if (act !== 'focus-omnibox' && act !== 'dino') this.cb.onUiClickSound();
+
+    switch (act) {
+      case 'step-back':
+        this.cb.onStepBack();
+        return;
+      case 'fullscreen':
+        this.fullscreen = !this.fullscreen;
+        break;
+      case 'new-tab':
+        this.openLocal('ntp');
+        return;
+      case 'select-local':
+        this.blurField();
+        this.viewingLocal = true;
+        break;
+      case 'close-local':
+        this.localTab = null;
+        this.viewingLocal = false;
+        break;
+      case 'back':
+        this.goHistory(-1);
+        return;
+      case 'forward':
+        this.goHistory(1);
+        return;
+      case 'reload':
+        this.reload();
+        return;
+      case 'star':
+        this.toggleStar();
+        break;
+      case 'info':
+        this.popover = this.popover === 'info' ? null : 'info';
+        break;
+      case 'focus-omnibox':
+        this.root.querySelector<HTMLInputElement>('#omnibox-input')?.focus();
+        return;
+      case 'open-site':
+        if (site) this.openSite(site);
+        return;
+      case 'suggest-search':
+        this.submitAddress(nav.dataset.query ?? '');
+        return;
+      case 'toggle-bookmarks':
+        this.alwaysShowBookmarks = !this.alwaysShowBookmarks;
+        break;
+      case 'pdf-zoom-in':
+        this.pdfZoom = PDF_ZOOM_STEPS[Math.min(PDF_ZOOM_STEPS.length - 1, PDF_ZOOM_STEPS.indexOf(this.pdfZoom) + 1)];
+        break;
+      case 'pdf-zoom-out':
+        this.pdfZoom = PDF_ZOOM_STEPS[Math.max(0, PDF_ZOOM_STEPS.indexOf(this.pdfZoom) - 1)];
+        break;
+      case 'pdf-fit':
+        this.pdfZoom = 1;
+        break;
+      case 'log-filter':
+        this.logFilter = (nav.dataset.filter as LogSeverity | 'all') || 'all';
+        break;
+      case 'like-post':
+        this.toggleLike(nav.dataset.post ?? '');
+        break;
+      case 'history-go': {
+        const entry = this.navStack[Number(nav.dataset.index)];
+        if (entry) this.goTo(entry);
+        return;
+      }
+      case 'history-remove':
+        this.removeHistory(Number(nav.dataset.index));
+        break;
+      case 'history-clear':
+        this.navStack = this.navIndex >= 0 ? [this.navStack[this.navIndex]] : [];
+        this.navIndex = this.navStack.length - 1;
+        break;
+      case 'dino':
+        this.dinoInput();
+        return;
+      case 'close-about':
+        this.aboutOpen = false;
+        break;
+      case 'dismiss-toast':
+        this.toast = null;
+        window.clearTimeout(this.toastTimer);
+        break;
+      default:
+        return;
+    }
+    this.render();
+  }
+
+  /** Browser-wide keyboard shortcuts (menu-bar equivalents). */
+  private onShortcut(ev: KeyboardEvent): void {
+    const s = this.state;
+    if (s.focus !== 'monitor' || s.paused) return;
+
+    if (ev.metaKey || ev.ctrlKey) {
+      const digit = /^Digit([1-9])$/.exec(ev.code);
+      if (digit) {
+        // ⌘1–8 pick a tab and ⌘9 the last one, as in Chrome
+        ev.preventDefault();
+        const n = Number(digit[1]);
+        const tab = n === 9 ? s.openTabs[s.openTabs.length - 1] : s.openTabs[n - 1];
+        if (tab) this.switchToTab(tab);
+        return;
+      }
+      const max = ZOOM_STEPS.length - 1;
+      const at = ZOOM_STEPS.indexOf(this.pageZoom);
+      switch (ev.code) {
+        case 'Equal':
+        case 'NumpadAdd':
+          ev.preventDefault();
+          this.setZoom(ZOOM_STEPS[Math.min(max, at + 1)]);
+          break;
+        case 'Minus':
+        case 'NumpadSubtract':
+          ev.preventDefault();
+          this.setZoom(ZOOM_STEPS[Math.max(0, at - 1)]);
+          break;
+        case 'Digit0':
+        case 'Numpad0':
+          ev.preventDefault();
+          this.setZoom(1);
+          break;
+        case 'KeyR':
+          ev.preventDefault();
+          this.reload();
+          break;
+        case 'KeyP':
+          ev.preventDefault();
+          this.showToast('Printing is disabled on certification workstations (IT policy 7.3).');
+          break;
+        case 'BracketLeft':
+          ev.preventDefault();
+          this.goHistory(-1);
+          break;
+        case 'BracketRight':
+          ev.preventDefault();
+          this.goHistory(1);
+          break;
+        default:
+          break;
+      }
+      return;
+    }
+
+    // The offline page's dinosaur jumps with Space, exactly like the real one
+    if (ev.code === 'Space' && this.currentPageId() === 'offline') {
+      const active = document.activeElement;
+      if (active && active !== document.body && isTextInput(active)) return;
+      ev.preventDefault();
+      this.dinoInput();
+    }
   }
 
   // ── Navigation ──────────────────────────────────────────────────────────────
