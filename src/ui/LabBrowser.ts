@@ -1694,4 +1694,87 @@ export class LabBrowser {
       </div>
     </div>`;
   }
+
+  // ── Tab: Leaderboard & Feed (internal social site) ──────────────────────────
+
+  private pageFeed(): string {
+    const s = this.state;
+    const avatar = (initials: string, tone: string) => `<span class="pg-avatar lg" data-tone="${tone}">${initials}</span>`;
+    const likes = { lena: 19, daniel: 7 };
+    const likeButton = (id: FeedPostId) => {
+      const liked = this.likedPosts.has(id);
+      return `<button class="pg-act${liked ? ' is-liked' : ''}" type="button" data-nav="like-post" data-post="${id}" title="${liked ? 'Unlike' : 'Like'}">${ICON.thumb}${liked ? 'Liked' : 'Like'}<span>${likes[id] + (liked ? 1 : 0)}</span></button>`;
+    };
+    const lenaOpen = this.expandedPosts.has('lena');
+    const danielOpen = this.expandedPosts.has('daniel');
+
+    const board = [...LEADERBOARD.map((r) => [...r, ''] as string[]), ['6', 'Dr. J. Mercer (You)', `${s.certificationPct.toFixed(1)}%`, 'PENDING', 'is-you']];
+    const boardRows = board
+      .map(
+        ([rank, name, yieldPct, status, cls]) =>
+          `<tr class="${cls}"><td class="pg-rank">${rank}</td><td><span class="pg-avatar sm" data-tone="${(Number(rank) % 4) + 1}">${esc(name.replace('Dr. ', '').slice(0, 1))}</span>${esc(name)}</td><td class="pg-num">${yieldPct}</td><td><span class="pg-chip${status.includes('CERTIFIED') ? ' ok' : status === 'PENDING' ? ' warn' : ''}">${status}</span></td></tr>`,
+      )
+      .join('');
+
+    return `<div class="pg" data-theme="light">
+      <header class="pg-head">
+        <div class="pg-brand">${FAV.feed}<div><div class="pg-brand-name">Veridian Hub</div><div class="pg-brand-sub">Seattle Bio-Automation</div></div></div>
+        <label class="pg-hub-search">${ICON.search}<input type="text" data-nav-input="search" placeholder="Search Veridian Hub" autocomplete="off" spellcheck="false" aria-label="Search Veridian Hub"></label>
+        <span class="pg-user"><span class="pg-avatar">JM</span>Dr. Jude Mercer</span>
+      </header>
+      <div class="pg-body pg-hub">
+        <main class="pg-hub-main">
+          <article class="pg-post">
+            <div class="pg-post-head">${avatar('LP', '1')}<div><div class="pg-post-name">Publication Notice — Dr. Lena Park</div><div class="pg-post-time">Yesterday · 4:18 PM</div></div></div>
+            <p class="pg-post-body">Accepted in <em>Nature Bio-Automation</em>: “Zero-Intervention Convergence in Autonomous Microbial Arrays.”</p>
+            ${
+              lenaOpen
+                ? `<div class="pg-post-expanded">
+                    <p>“Congratulations to Dr. Park on her third publication this cycle and early Senior Fellow appointment. Her trial completed with zero manual overrides and 99.4% model alignment.”</p>
+                    <p class="pg-post-sign">— Dr. J. Graham-Magill, Division Director <span>(19 endorsements)</span></p>
+                  </div>`
+                : ''
+            }
+            <div class="pg-post-actions">
+              <button class="pg-act is-text" type="button" data-action="toggle-lena-post">${lenaOpen ? 'Hide Announcement' : ICON.spark + 'Read Announcement'}</button>
+              ${likeButton('lena')}
+              <span class="pg-act is-static">${ICON.comment}<span>12</span></span>
+            </div>
+          </article>
+
+          <article class="pg-post">
+            <div class="pg-post-head">${avatar('DR', '2')}<div><div class="pg-post-name">Daniel Reyes <span class="pg-post-tag">Former Fellow, Lab 4A</span></div><div class="pg-post-time">2 days ago</div></div></div>
+            <p class="pg-post-body">“Stepping away from bench research after five years. Thank you to everyone who helped me through the last cycle...”</p>
+            ${
+              danielOpen
+                ? `<div class="pg-post-expanded">
+                    <p>“I’m leaving Veridian at the end of the month. The certification window closed before my culture stabilized, and I don’t have another winter left in me to start over.”</p>
+                    <div class="pg-comment"><strong>S. Chen:</strong> Brutal timing. The funding cuts hit 4A hardest.</div>
+                    <div class="pg-comment"><strong>M. Okafor:</strong> Nothing you could have done, Dan. Bad luck on the grant cycle.</div>
+                  </div>`
+                : ''
+            }
+            <div class="pg-post-actions">
+              <button class="pg-act is-text" type="button" data-action="toggle-daniel-post">${danielOpen ? 'Hide Thread &amp; Comments' : ICON.doc + 'Read Thread &amp; Comments'}</button>
+              ${likeButton('daniel')}
+              <span class="pg-act is-static">${ICON.comment}<span>18</span></span>
+            </div>
+          </article>
+        </main>
+
+        <aside class="pg-hub-side">
+          <section class="pg-card">
+            <h2 class="pg-h2">Q1 Certification Leaderboard</h2>
+            <p class="pg-card-sub">Seattle Bio-Automation</p>
+            <table class="pg-table pg-board"><tbody>${boardRows}</tbody></table>
+            <p class="pg-footnote light">Rankings refresh hourly. OBJECTIVE SYSTEMS. FAIRER OUTCOMES.</p>
+          </section>
+          <section class="pg-card pg-promo">
+            <span class="paper-mark">V</span>
+            <div><strong>Veridian Bio-Automation</strong><span class="pg-verified" title="Verified organization">${ICON.ok}</span><div class="pg-dim">Human hesitation introduces noise. Autonomous certification replaces subjective evaluation with verifiable performance yield.</div></div>
+          </section>
+        </aside>
+      </div>
+    </div>`;
+  }
 }
