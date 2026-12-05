@@ -1,0 +1,233 @@
+import { GameState, sameParams } from '../state/GameState';
+import { MonitorTabId } from '../types';
+
+export interface LabBrowserCallbacks {
+  onUiClickSound: () => void;
+  /** Look away from the screen, back into the room (same as Tab / "Step Back"). */
+  onStepBack: () => void;
+}
+
+type LocalPageId = 'ntp' | 'offline' | 'history';
+type LogSeverity = 'normal' | 'warn' | 'critical';
+type FeedPostId = 'lena' | 'daniel';
+
+interface SiteMeta {
+  id: MonitorTabId;
+  title: string;
+  url: string;
+  host: string;
+  keywords: string[];
+  blurb: string;
+  fav: string;
+}
+
+interface LocalTab {
+  id: LocalPageId;
+  title: string;
+  query?: string;
+}
+
+interface NavEntry {
+  tab?: MonitorTabId;
+  local?: LocalPageId;
+  query?: string;
+  at: string;
+}
+
+type MenuEntry = {
+  label: string;
+  shortcut?: string;
+  checked?: boolean;
+  disabled?: boolean;
+  run: () => void;
+} | null;
+
+interface Menu {
+  id: string;
+  label?: string;
+  items: MenuEntry[];
+}
+
+// ── Icons (inline SVG so the browser UI needs no image assets) ──────────────────
+
+function icon(body: string, view = '0 0 24 24'): string {
+  return `<svg class="ic" viewBox="${view}" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+
+const S = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+const ICON = {
+  back: icon(`<path d="M19 12H6.4M11.8 6.2 6 12l5.8 5.8" ${S}/>`),
+  forward: icon(`<path d="M5 12h12.6M12.2 6.2 18 12l-5.8 5.8" ${S}/>`),
+  reload: icon(`<path d="M19.4 12a7.4 7.4 0 1 1-2.2-5.25M19.8 3.2v4.9h-4.9" ${S}/>`),
+  close: icon(
+    '<path d="M6.4 6.4l11.2 11.2M17.6 6.4 6.4 17.6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>',
+  ),
+  plus: icon('<path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
+  minus: icon('<path d="M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
+  check: icon(`<path d="M5.5 12.6l4.2 4.2 8.8-9.6" ${S}/>`),
+  lock: icon(
+    '<rect x="5.5" y="10.5" width="13" height="9" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  ),
+  star: icon(
+    '<path class="star-path" d="M12 3.4l2.55 5.17 5.7.83-4.12 4.02.97 5.68L12 16.42l-5.1 2.68.97-5.68-4.12-4.02 5.7-.83z"/>',
+  ),
+  dots: icon('<circle cx="5.2" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.8" cy="12" r="1.9"/>'),
+  search: icon(
+    `<circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="m19.4 19.4-3.9-3.9" ${S}/>`,
+  ),
+  globe: icon(
+    '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.6 12h16.8M12 3.5c2.5 2.4 3.7 5.2 3.7 8.5s-1.2 6.1-3.7 8.5c-2.5-2.4-3.7-5.2-3.7-8.5s1.2-6.1 3.7-8.5z" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+  ),
+  wifi: icon(
+    `<path d="M3.2 9.3a13 13 0 0 1 17.6 0M6.6 12.9a8.2 8.2 0 0 1 10.8 0M10 16.4a3.4 3.4 0 0 1 4 0" ${S}/><circle cx="12" cy="19.4" r="1.2"/>`,
+  ),
+  warn: icon(
+    `<path d="M12 3.6 21.2 19.4H2.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.6v4.6" ${S}/><circle cx="12" cy="16.9" r="1.15"/>`,
+  ),
+  crit: icon(
+    `<circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.6v5.4" ${S}/><circle cx="12" cy="16.4" r="1.15"/>`,
+  ),
+  info: icon(
+    `<circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11.2v5.2" ${S}/><circle cx="12" cy="7.9" r="1.15"/>`,
+  ),
+  spark: icon(
+    '<path d="M11 3.5l1.7 4.9 4.9 1.7-4.9 1.7L11 16.7l-1.7-4.9-4.9-1.7 4.9-1.7z" fill="currentColor"/><path d="M18.4 14.6l.85 2.45 2.45.85-2.45.85-.85 2.45-.85-2.45-2.45-.85 2.45-.85z" fill="currentColor"/>',
+  ),
+  ok: icon(`<circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.2 12.3l2.6 2.6 5-5.4" ${S}/>`),
+  cookie: icon(
+    '<path d="M20 12.3A8.2 8.2 0 1 1 11.7 4a2.9 2.9 0 0 0 3.5 3.7 2.7 2.7 0 0 0 4.8 4.6z" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="9" cy="10" r="1.1"/><circle cx="12.4" cy="15.4" r="1.1"/><circle cx="8" cy="15" r="1.1"/>',
+  ),
+  sliders: icon(
+    `<path d="M5 7.5h5M14.5 7.5H19M5 16.5h8.5M18 16.5h1" ${S}/><circle cx="12.2" cy="7.5" r="2.1" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15.7" cy="16.5" r="2.1" fill="none" stroke="currentColor" stroke-width="2"/>`,
+  ),
+  doc: icon(
+    '<path d="M6.5 3.5h7l4 4v13h-11z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.2 11.5h5.6M9.2 14.7h5.6M9.2 17.9h3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+  ),
+  thumb: icon(
+    '<path d="M7.4 10.8v9M7.4 10.8l3.5-6.8a1.9 1.9 0 0 1 3.5 1.3l-.7 3.4h4.7a1.9 1.9 0 0 1 1.85 2.3l-1.4 6.7a1.9 1.9 0 0 1-1.85 1.5H7.4M7.4 10.8H4v9h3.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  ),
+  comment: icon(
+    '<path d="M20 12.2a7.6 7.6 0 0 1-8 7.4 9 9 0 0 1-3-.5L4 20.5l1.4-3.4a7.2 7.2 0 0 1-1-4.9A7.6 7.6 0 0 1 12 4.8a7.6 7.6 0 0 1 8 7.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  ),
+  pause: icon('<rect x="6.6" y="5" width="3.6" height="14" rx="1.1"/><rect x="13.8" y="5" width="3.6" height="14" rx="1.1"/>'),
+  mail: icon(
+    '<rect x="3.5" y="5.5" width="17" height="13" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m4.6 7.6 7.4 5.5 7.4-5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  ),
+  power: icon(`<path d="M12 3.6v8" ${S}/><path d="M7.3 6.5a8 8 0 1 0 9.4 0" ${S}/>`),
+};
+
+function chromeLogo(cls = ''): string {
+  return `<svg class="ic ${cls}" viewBox="-50 -50 100 100" aria-hidden="true" focusable="false">
+    <circle r="48" fill="#e8eaed"/>
+    <path d="M0 0 L-41.57 -24 A48 48 0 0 1 41.57 -24 Z" fill="#ea4335"/>
+    <path d="M0 0 L41.57 -24 A48 48 0 0 1 0 48 Z" fill="#fbbc05"/>
+    <path d="M0 0 L0 48 A48 48 0 0 1 -41.57 -24 Z" fill="#34a853"/>
+    <circle r="21.5" fill="#e8eaed"/><circle r="19" fill="#1a73e8"/>
+  </svg>`;
+}
+
+// ── The six intranet sites (the monitor tabs) ───────────────────────────────────
+
+const FAV: Record<MonitorTabId, string> = {
+  trial: icon(
+    '<rect width="16" height="16" rx="3.5" fill="#1a73e8"/><path d="M2.6 8.6h2.3l1.3-3.1 2.1 5.7 1.5-3.8.8 1.2h2.8" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+    '0 0 16 16',
+  ),
+  promotion: icon(
+    '<path d="M3.5 1.5h5.6l3.4 3.4v9.6h-9z" fill="#d93025"/><path d="M9.1 1.5v3.6h3.4z" fill="#f1a6a0"/><path d="M5.3 8.1h5.4M5.3 10.4h5.4M5.3 12.7h3.4" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>',
+    '0 0 16 16',
+  ),
+  notes: icon(
+    '<rect width="16" height="16" rx="3.5" fill="#f9ab00"/><path d="M4.2 4.3h7.6M4.2 8h7.6M4.2 11.7h4.8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
+    '0 0 16 16',
+  ),
+  log: icon(
+    '<rect width="16" height="16" rx="3.5" fill="#5f6368"/><path d="M3.7 5h8.6M3.7 8h8.6M3.7 11h5.6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>',
+    '0 0 16 16',
+  ),
+  feed: icon(
+    '<rect width="16" height="16" rx="8" fill="#0b9d8a"/><circle cx="6" cy="6.4" r="1.9" fill="#fff"/><path d="M2.8 12.3c.3-2 1.6-3 3.2-3s2.9 1 3.2 3z" fill="#fff"/><circle cx="11" cy="6.9" r="1.5" fill="#d7f3ee"/><path d="M9.6 12.3c.2-1.6 1.2-2.5 2.4-2.5s2 .8 2.2 2.5z" fill="#d7f3ee"/>',
+    '0 0 16 16',
+  ),
+  safety: icon(
+    '<path d="M8 1.9 15 14.1H1z" fill="#f9ab00" stroke="#f9ab00" stroke-width="1.4" stroke-linejoin="round"/><rect x="7.3" y="6" width="1.4" height="4.2" rx=".7" fill="#202124"/><circle cx="8" cy="12.1" r=".9" fill="#202124"/>',
+    '0 0 16 16',
+  ),
+};
+
+const SITE_LIST: SiteMeta[] = [
+  {
+    id: 'trial',
+    title: 'Trial Control',
+    url: 'trial.veridian.local/c-44',
+    host: 'trial.veridian.local',
+    keywords: ['trial', 'control', 'pulse', 'certification', 'c-44', 'c44'],
+    blurb: 'Pulse parameters, certification and colony telemetry',
+    fav: FAV.trial,
+  },
+  {
+    id: 'promotion',
+    title: 'Promotion & Terms',
+    url: 'hr.veridian.local/contracts/mercer-409-renewal.pdf',
+    host: 'hr.veridian.local',
+    keywords: ['promotion', 'terms', 'contract', 'renewal', 'pdf', 'salary', 'mercer', '409'],
+    blurb: 'Certification and contract renewal terms (PDF)',
+    fav: FAV.promotion,
+  },
+  {
+    id: 'notes',
+    title: 'Observation Notes',
+    url: 'eln.veridian.local/mercer/c-44',
+    host: 'eln.veridian.local',
+    keywords: ['notes', 'observation', 'notebook', 'clinical', 'eln', 'record'],
+    blurb: 'Electronic lab notebook — Specimen C-44',
+    fav: FAV.notes,
+  },
+  {
+    id: 'log',
+    title: 'System Log',
+    url: 'admin.veridian.local/event-log',
+    host: 'admin.veridian.local',
+    keywords: ['log', 'system', 'event', 'admin'],
+    blurb: 'Live authorization and system event log',
+    fav: FAV.log,
+  },
+  {
+    id: 'feed',
+    title: 'Leaderboard & Feed',
+    url: 'hub.veridian.local',
+    host: 'hub.veridian.local',
+    keywords: ['feed', 'leaderboard', 'hub', 'announcements', 'ranking'],
+    blurb: 'Certification leaderboard and internal announcements',
+    fav: FAV.feed,
+  },
+  {
+    id: 'safety',
+    title: 'Safety & Diagnostics',
+    url: 'safety.veridian.local/hv-400',
+    host: 'safety.veridian.local',
+    keywords: ['safety', 'diagnostics', 'diagnostic', 'manual', 'hv-400', 'shutdown', 'pause', 'report'],
+    blurb: 'Diagnostics, reporting and the HV-400 safety manual',
+    fav: FAV.safety,
+  },
+];
+
+const SITE = Object.fromEntries(SITE_LIST.map((s) => [s.id, s])) as Record<MonitorTabId, SiteMeta>;
+
+const LOCAL_TITLE: Record<LocalPageId, string> = {
+  ntp: 'New Tab',
+  offline: 'No internet',
+  history: 'History',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LabBrowser — the workstation screen, drawn as a real desktop web browser.
+//
+// The six monitor tabs are websites inside a Chrome-style window: tab strip with
+// favicons, omnibox, bookmarks bar and back/forward history, plus the new-tab /
+// history / "No internet" pages a real browser has. Game actions keep their
+// original data-action hooks, which WorkstationUI still handles.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export class LabBrowser {
+}
