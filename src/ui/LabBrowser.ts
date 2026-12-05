@@ -332,6 +332,41 @@ export class LabBrowser {
     this.bindEvents();
   }
 
+  reset(): void {
+    this.localTab = null;
+    this.viewingLocal = false;
+    this.navStack = [];
+    this.navIndex = -1;
+    this.suppressNavKey = null;
+    this.pageZoom = 1;
+    this.pdfZoom = 1;
+    this.alwaysShowBookmarks = false;
+    this.showFullUrl = false;
+    this.fullscreen = false;
+    this.starred = new Set(SITE_LIST.map((s) => s.id));
+    this.logFilter = 'all';
+    this.likedPosts.clear();
+    this.expandedPosts.clear();
+    this.seenLogCount = 0;
+    this.seenLogInit = false;
+    this.popover = null;
+    this.menus = [];
+    this.omniText = null;
+    this.reloading = false;
+    this.toast = null;
+    this.aboutOpen = false;
+    this.zoomBubbleUntil = 0;
+    this.lastHtml = '';
+    this.shownLocationKey = '';
+    this.pending = false;
+    this.pointerDown = false;
+    this.dino = freshDino();
+    cancelAnimationFrame(this.dinoRaf);
+    this.dinoRaf = 0;
+    this.dinoEl = null;
+    this.bezel?.classList.remove('is-fullscreen');
+  }
+
   /** Expand / collapse a feed announcement. Returns true when it is now expanded. */
   toggleFeedPost(id: FeedPostId): boolean {
     if (this.expandedPosts.has(id)) this.expandedPosts.delete(id);
@@ -1819,6 +1854,86 @@ export class LabBrowser {
           <div class="pg-caution"><strong>HIGH CAPACITANCE NOTICE:</strong> Internal filter capacitors retain lethal charge during active pulse load. Chassis label: <strong>DISCHARGE UNIT BEFORE SERVICING</strong>. Automated software discharge is disabled during locked certification cycles.</div>
           <p class="pg-dim">Facilities Maintenance Schedule: Quarterly bleed-resistor inspection (Last logged: 14 months ago).</p>
         </article>
+      </div>
+    </div>`;
+  }
+
+  // ── Pages: New tab, offline, history ────────────────────────────────────────
+
+  private pageNewTab(): string {
+    const closed = SITE_LIST.filter((site) => !this.state.openTabs.includes(site.id));
+    return `<div class="pg" data-theme="dark">
+      <div class="pg-ntp">
+        <div class="ntp-main">
+          <div class="ntp-brand"><span class="ntp-logo">V</span><span class="ntp-name">Veridian</span></div>
+          <label class="ntp-search">${ICON.search}<input type="text" data-nav-input="search" placeholder="Search Veridian or type a URL" autocomplete="off" spellcheck="false" aria-label="Search Veridian or type a URL"></label>
+          <div class="ntp-shortcuts">
+            ${SITE_LIST.map(
+              (site) => `<button class="ntp-tile" type="button" data-nav="open-site" data-site="${site.id}" title="${site.url}"><span class="ntp-tile-ic">${site.fav}</span><span class="ntp-tile-name">${esc(site.title)}</span></button>`,
+            ).join('')}
+          </div>
+          ${
+            closed.length
+              ? `<div class="ntp-recent"><span class="ntp-recent-title">Recently closed</span>${closed.map((site) => `<button class="ntp-chip" type="button" data-nav="open-site" data-site="${site.id}">${site.fav}${esc(site.title)}</button>`).join('')}</div>`
+              : ''
+          }
+        </div>
+      </div>
+      <div class="ntp-foot">Workstation 04-B · Isolated certification network — external internet access is not available</div>
+    </div>`;
+  }
+
+  private pageOffline(): string {
+    const d = this.dino;
+    const score = String(Math.floor(d.score)).padStart(5, '0');
+    const hint = this.dinoHint(d);
+    return `<div class="pg" data-theme="dark">
+      <div class="pg-offline">
+        <div class="dino-stage" data-nav="dino" title="Press Space or click to play">
+          <div class="dino-score"><span class="dino-hi">HI ${String(d.hi).padStart(5, '0')}</span> <span class="dino-cur">${score}</span></div>
+          <span class="dino-hint${hint ? '' : ' hidden'}">${hint}</span>
+          <span class="dino-emoji">🦖</span>
+          <span class="dino-cactus">🌵</span>
+          <div class="dino-over${d.alive ? '' : ' is-over'}">GAME OVER<span>Press Space to restart</span></div>
+        </div>
+        <div class="offline-text">
+          <h1>No internet</h1>
+          <p class="offline-lead">Try:</p>
+          <ul>
+            <li>Checking the network cables, modem, and router</li>
+            <li>Reconnecting to Wi-Fi</li>
+          </ul>
+          <code class="offline-code">ERR_INTERNET_DISCONNECTED</code>
+          <p class="offline-note">Workstation 04-B is connected to an isolated certification network. External sites cannot be reached.</p>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  private pageHistory(): string {
+    const rows = this.navStack
+      .slice()
+      .reverse()
+      .map((entry, i) => {
+        const index = this.navStack.length - 1 - i;
+        const current = index === this.navIndex;
+        return `<tr class="${current ? 'is-current' : ''}">
+          <td class="pg-num">${esc(entry.at)} AM</td>
+          <td><button class="pg-link strong" type="button" data-nav="history-go" data-index="${index}">${esc(this.entryTitle(entry))}</button></td>
+          <td class="hist-url">${entry.tab ? SITE[entry.tab].url : entry.local === 'history' ? 'chrome://history' : esc(entry.query ?? '')}</td>
+          <td><button class="br-cbtn" type="button" data-nav="history-remove" data-index="${index}" title="Remove from history" aria-label="Remove from history">${ICON.close}</button></td>
+        </tr>`;
+      })
+      .join('');
+
+    return `<div class="pg" data-theme="dark">
+      <header class="pg-head">
+        <div class="pg-brand">${chromeLogo('pg-brand-logo')}<div><div class="pg-brand-name">History</div><div class="pg-brand-sub">chrome://history</div></div></div>
+        <div class="pg-head-right"><button class="pg-btn sm" type="button" data-nav="history-clear">Clear browsing data</button></div>
+      </header>
+      <div class="pg-body">
+        <h1 class="pg-title">History</h1>
+        ${rows ? `<table class="pg-table pg-hist"><tbody>${rows}</tbody></table>` : '<p class="pg-empty">Your browsing history appears here.</p>'}
       </div>
     </div>`;
   }
