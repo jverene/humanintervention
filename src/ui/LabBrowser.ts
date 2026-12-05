@@ -367,4 +367,86 @@ export class LabBrowser {
       this.state.openTab(entry.tab);
     }
   }
+
+  /** Navigate to an intranet site (bookmark, address bar or link). */
+  private openSite(site: SiteMeta): void {
+    this.switchToTab(site.id);
+  }
+
+  /** Show a site tab. The new-tab / offline page is replaced; the History page stays open in the strip, like a real tab. */
+  switchToTab(tab: MonitorTabId): void {
+    this.blurField();
+    this.popover = null;
+    this.reloading = false;
+    // An address typed into a new tab / offline page navigates that tab in place
+    if (this.viewingLocal && this.localTab?.id !== 'history') this.localTab = null;
+    this.viewingLocal = false;
+    this.state.openTab(tab);
+    this.render();
+  }
+
+  private openLocal(id: LocalPageId, query?: string): void {
+    this.blurField();
+    this.popover = null;
+    this.reloading = false;
+    this.localTab = { id, title: LOCAL_TITLE[id], ...(query ? { query } : {}) };
+    this.viewingLocal = true;
+    this.render();
+  }
+
+  /** A destination picked from the History menu or page (a fresh navigation, so it is pushed). */
+  private goTo(entry: NavEntry): void {
+    this.blurField();
+    this.popover = null;
+    this.reloading = false;
+    this.applyEntry(entry);
+    this.render();
+  }
+
+  private closeCurrentTab(): void {
+    if (this.viewingLocal && this.localTab) {
+      this.localTab = null;
+      this.viewingLocal = false;
+    } else if (this.state.openTabs.includes(this.state.activeTab)) {
+      this.state.closeTab(this.state.activeTab);
+    }
+  }
+
+  private removeHistory(index: number): void {
+    this.navStack.splice(index, 1);
+    if (index <= this.navIndex) this.navIndex -= 1;
+  }
+
+  private displayUrl(): string {
+    const site = this.currentSite();
+    if (site) return `${this.showFullUrl ? 'https://' : ''}${site.url}`;
+    const local = this.localTab;
+    if (this.viewingLocal && local) {
+      if (local.id === 'history') return 'chrome://history';
+      if (local.id === 'offline') return local.query ?? '';
+    }
+    return '';
+  }
+
+  private submitAddress(raw: string): void {
+    const text = raw.trim();
+    this.blurField();
+    this.omniText = null;
+    this.popover = null;
+    if (!text) {
+      this.render();
+      return;
+    }
+    const site = matchSite(text);
+    if (site) {
+      this.openSite(site);
+      return;
+    }
+    // Nothing outside the isolated certification network is reachable
+    const label = looksLikeUrl(text) ? text.replace(/^https?:\/\//, '') : text;
+    this.reloading = false;
+    this.localTab = { id: 'offline', title: truncate(label, 30), query: text };
+    this.viewingLocal = true;
+    this.render();
+  }
 }
