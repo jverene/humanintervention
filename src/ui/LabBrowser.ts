@@ -292,9 +292,20 @@ export class LabBrowser {
   private navStack: NavEntry[] = [];
   private navIndex = -1;
   private suppressNavKey: string | null = null;
+
+  // Browser preferences and view state
+  private pageZoom = 1;
+  private pdfZoom = 1;
+  private alwaysShowBookmarks = false;
+  private showFullUrl = false;
+  private fullscreen = false;
   private starred = new Set<MonitorTabId>(SITE_LIST.map((s) => s.id));
   private likedPosts = new Set<string>();
   private expandedPosts = new Set<FeedPostId>();
+  private reloading = false;
+  private toast: { text: string; n: number } | null = null;
+  private toastTimer = 0;
+  private zoomBubbleUntil = 0;
 
   constructor(state: GameState, root: HTMLElement, cb: LabBrowserCallbacks) {
     this.state = state;
@@ -472,5 +483,38 @@ export class LabBrowser {
     if (!post) return;
     if (this.likedPosts.has(post)) this.likedPosts.delete(post);
     else this.likedPosts.add(post);
+  }
+
+  // ── Browser actions ─────────────────────────────────────────────────────────
+
+  private reload(): void {
+    this.reloading = true;
+    this.render();
+    window.setTimeout(() => {
+      this.reloading = false;
+      this.render();
+    }, 420);
+  }
+
+  private setZoom(zoom: number): void {
+    this.pageZoom = zoom;
+    this.zoomBubbleUntil = performance.now() + 1500;
+    this.render();
+    window.setTimeout(() => this.render(), 1600);
+  }
+
+  private showToast(text: string): void {
+    this.toast = { text, n: (this.toast?.n ?? 0) + 1 };
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.toast = null;
+      this.render();
+    }, 5200);
+    this.render();
+  }
+
+  private blurField(): void {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && this.root.contains(active)) active.blur();
   }
 }
