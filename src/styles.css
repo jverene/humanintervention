@@ -621,6 +621,630 @@ body,
   background: rgba(255, 255, 255, 0.14);
 }
 
+/* Browser window: tab strip */
+.br-window {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: #1b1c1e;
+}
+
+.br-tabs {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 38px;
+  padding: 0 10px;
+  background: #1b1c1e;
+}
+
+.br-traffic {
+  flex: none;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 74px;
+}
+
+.br-tl {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0.5px solid rgba(0, 0, 0, 0.25);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: rgba(0, 0, 0, 0.55);
+  font: 600 9px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: pointer;
+}
+
+.br-tl span {
+  opacity: 0;
+  transition: opacity 0.08s ease;
+}
+
+.br-traffic:hover .br-tl span,
+.br-tl-green.is-on span {
+  opacity: 1;
+}
+
+.br-tl:hover {
+  filter: brightness(1.08);
+}
+
+.br-tl:active {
+  filter: brightness(0.88);
+}
+
+.br-tl-red {
+  background: #ff5f57;
+}
+
+.br-tl-yellow {
+  background: #febc2e;
+}
+
+.br-tl-green {
+  background: #28c840;
+}
+
+.br-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border-radius: 10px 10px 0 0;
+  color: #b4b8bd;
+  cursor: default;
+}
+
+.br-tab:hover {
+  background: #2b2c2f;
+  color: #e8eaed;
+}
+
+.br-tab.is-active,
+.br-tab.is-active:hover {
+  background: #2e2f32;
+  color: #e8eaed;
+}
+
+.br-tab-fav {
+  position: relative;
+  display: flex;
+  font-size: 16px;
+}
+
+/* Attention dots on background tabs */
+.br-tab-dot {
+  position: absolute;
+  right: -3px;
+  top: -2px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #2b2c2f;
+  border-radius: 50%;
+}
+
+.br-tab.is-active .br-tab-dot {
+  border-color: #2e2f32;
+}
+
+.br-tab-dot.is-warn {
+  background: #fdd663;
+}
+
+.br-tab-dot.is-crit {
+  background: #f28b82;
+}
+
+.br-tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+
+.br-tab-x {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #b4b8bd;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.br-tab-x:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.br-tab:not(.is-active) .br-tab-x {
+  opacity: 0;
+}
+
+.br-tab:not(.is-active):hover .br-tab-x {
+  opacity: 1;
+}
+
+.br-newtab {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 0 0 3px 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #b4b8bd;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.br-newtab:hover {
+  background: #2e2f32;
+  color: #e8eaed;
+}
+
+/* Browser window: toolbar */
+.br-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px;
+  background: #2e2f32;
+  border-bottom: 1px solid #1b1c1e;
+}
+
+.br-navbtns {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.br-cbtn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #c4c7c5;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.br-cbtn:hover:not(:disabled),
+.br-cbtn.is-open {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.br-cbtn:disabled {
+  color: #6f7376;
+  cursor: default;
+}
+
+.br-cbtn.is-spinning .ic {
+  animation: br-spin 0.45s linear infinite;
+}
+
+@keyframes br-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.br-pop-anchor {
+  position: relative;
+}
+
+.br-omnibox-anchor {
+  flex: 1;
+  min-width: 0;
+}
+
+.br-omnibox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 15px;
+  background: #1f2022;
+}
+
+.br-omnibox:hover {
+  background: #252628;
+}
+
+.br-omnibox.is-editing,
+.br-omnibox.is-editing:hover {
+  background: #1b1c1e;
+  box-shadow: inset 0 0 0 1px #8ab4f8;
+}
+
+.br-omnibox input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: #e8eaed;
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+.br-omnibox input::placeholder {
+  color: #9aa0a6;
+}
+
+.br-omnibox input::selection {
+  background: rgba(138, 180, 248, 0.4);
+}
+
+.br-lead,
+.br-star {
+  font-size: 17px;
+}
+
+.br-star .star-path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+
+.br-star.is-on {
+  color: #8ab4f8;
+}
+
+.br-star.is-on .star-path {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Address-bar suggestions */
+.br-suggest {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  right: 0;
+  z-index: 45;
+  max-height: 320px;
+  padding: 6px 0 8px;
+  overflow: hidden;
+  background: #2e2f32;
+  border-radius: 0 0 14px 14px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+
+.br-suggest-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 18px;
+  font-size: 13.5px;
+  color: #b4b8bd;
+  cursor: default;
+}
+
+.br-suggest-row:hover {
+  background: #3c3d40;
+  color: #e8eaed;
+}
+
+.br-suggest-ic {
+  display: flex;
+  font-size: 16px;
+}
+
+.br-suggest-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #e8eaed;
+}
+
+.br-suggest-title {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: #9aa0a6;
+  white-space: nowrap;
+}
+
+/* Page-information bubble under the lock icon */
+.br-info {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  z-index: 45;
+  width: 330px;
+  padding: 14px 16px;
+  background: #2e2f32;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  font-size: 13.5px;
+}
+
+.br-info-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.br-info-title .ic {
+  font-size: 18px;
+  color: #b4b8bd;
+}
+
+.br-info-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 0;
+  color: #b4b8bd;
+}
+
+.br-info-row .ic {
+  font-size: 17px;
+}
+
+.br-info-row.is-strong {
+  color: #81c995;
+  font-weight: 500;
+}
+
+.br-info-sub {
+  padding: 0 0 6px 26px;
+  font-size: 12.5px;
+  color: #9aa0a6;
+}
+
+.br-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.br-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #4a6b8a;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Bookmarks bar */
+.br-bookmarks {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 8px;
+  overflow: hidden;
+  background: #2e2f32;
+  border-bottom: 1px solid #1b1c1e;
+}
+
+.br-bm {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 25px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #b4b8bd;
+  font-family: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.br-bm .ic {
+  font-size: 15px;
+}
+
+.br-bm:hover,
+.br-bm.is-current {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e8eaed;
+}
+
+.br-bm-empty {
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: #9aa0a6;
+}
+
+.br-bm-manage {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #b4b8bd;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.br-bm-manage:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Page viewport with overlay-style scrollbars. A column flex box, so the page fills it when short and grows when tall */
+.br-viewport {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #202124;
+}
+
+.br-viewport::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.br-viewport::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.br-viewport::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.55);
+  background-clip: content-box;
+  border: 3px solid transparent;
+  border-radius: 6px;
+}
+
+.br-viewport::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.85);
+  background-clip: content-box;
+  border: 3px solid transparent;
+}
+
+.br-page {
+  flex: 1 0 auto;
+}
+
+/* Zoom bubble, toast and the About dialog */
+.br-zoombubble {
+  position: absolute;
+  top: 46px;
+  right: 150px;
+  z-index: 50;
+  padding: 6px 12px;
+  background: #2e2f32;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.br-toast {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 400px;
+  padding: 11px 8px 11px 16px;
+  background: #e8eaed;
+  color: #202124;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.br-toast span {
+  flex: 1;
+}
+
+.br-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  background: rgba(0, 0, 0, 0.45);
+  display: grid;
+  place-items: center;
+}
+
+.br-dialog {
+  width: 340px;
+  padding: 26px 24px 20px;
+  background: #2e2f32;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+
+.br-dialog-logo {
+  font-size: 72px;
+  margin-bottom: 12px;
+}
+
+.br-dialog-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.br-dialog-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #b4b8bd;
+}
+
+.br-dialog-text {
+  margin: 14px 0 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #9aa0a6;
+}
+
+.br-dialog-btn {
+  min-width: 90px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: #1a73e8;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* Phone Overlay */
 .phone-frame {
   width: min(370px, 92vw);
