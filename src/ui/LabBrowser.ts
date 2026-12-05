@@ -300,8 +300,11 @@ export class LabBrowser {
   private showFullUrl = false;
   private fullscreen = false;
   private starred = new Set<MonitorTabId>(SITE_LIST.map((s) => s.id));
+  private logFilter: LogSeverity | 'all' = 'all';
   private likedPosts = new Set<string>();
   private expandedPosts = new Set<FeedPostId>();
+  private seenLogCount = 0;
+  private seenLogInit = false;
 
   // Transient UI
   private popover: string | null = null;
@@ -1652,6 +1655,42 @@ export class LabBrowser {
           <h2 class="pg-h2">Committed Entries <span class="pg-count">${s.notes.length}</span></h2>
           ${entries ? `<ol class="pg-entries">${entries}</ol>` : '<p class="pg-empty">No observations committed yet.</p>'}
         </section>
+      </div>
+    </div>`;
+  }
+
+  // ── Tab: System Log (live console) ──────────────────────────────────────────
+
+  private pageLog(): string {
+    const logs = this.state.logs;
+    const count = (sev: LogSeverity) => logs.filter((l) => (l.severity ?? 'normal') === sev).length;
+
+    const rows = logs
+      .filter((l) => this.logFilter === 'all' || (l.severity ?? 'normal') === this.logFilter)
+      .map((l) => {
+        const sev = l.severity ?? 'normal';
+        return `<div class="pg-log-row is-${sev}">
+          <span class="pg-log-time">${esc(l.time)}</span>
+          <span class="pg-log-badge">${sev === 'critical' ? 'CRIT' : sev === 'warn' ? 'WARN' : 'INFO'}</span>
+          <span class="pg-log-cat">${esc(l.category)}</span>
+          <span class="pg-log-msg">${esc(l.message)}</span>
+        </div>`;
+      })
+      .join('');
+
+    const chip = (id: LogSeverity | 'all', label: string, n: number) =>
+      `<button class="pg-filter${this.logFilter === id ? ' is-on' : ''}" type="button" data-nav="log-filter" data-filter="${id}">${label} <span>${n}</span></button>`;
+
+    return `<div class="pg" data-theme="dark">
+      <header class="pg-head">
+        <div class="pg-brand">${FAV.log}<div><div class="pg-brand-name">Veridian Admin</div><div class="pg-brand-sub">System Log · Workstation 04-B</div></div></div>
+        <div class="pg-head-right">
+          <span class="pg-live"><i></i>Live</span>
+          <span class="pg-filters">${chip('all', 'All', logs.length)}${chip('normal', 'Info', count('normal'))}${chip('warn', 'Warning', count('warn'))}${chip('critical', 'Critical', count('critical'))}</span>
+        </div>
+      </header>
+      <div class="pg-console">
+        ${rows || '<div class="pg-empty">No events match this filter.</div>'}
       </div>
     </div>`;
   }

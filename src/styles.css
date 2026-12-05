@@ -2464,6 +2464,134 @@ body,
   line-height: 1.5;
 }
 
+/* System Log: live console */
+.pg-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pg-ok);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pg-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px var(--pg-tint-ok);
+  animation: pg-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pg-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.pg-filters {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--pg-surface-2);
+}
+
+.pg-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--pg-text-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pg-filter span {
+  color: var(--pg-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pg-filter:hover {
+  color: var(--pg-text);
+}
+
+.pg-filter.is-on {
+  background: var(--pg-surface);
+  color: var(--pg-text);
+  box-shadow: 0 1px 3px var(--pg-shadow);
+}
+
+.pg-console {
+  flex: 1;
+  padding: 8px 0 16px;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.pg-log-row {
+  display: grid;
+  grid-template-columns: 76px 44px 64px 1fr;
+  gap: 12px;
+  padding: 5px 24px;
+  border-left: 3px solid transparent;
+}
+
+.pg-log-row:hover {
+  background: var(--pg-hover-soft);
+}
+
+.pg-log-time {
+  color: var(--pg-text-3);
+}
+
+.pg-log-badge {
+  align-self: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--pg-text-3);
+}
+
+.pg-log-cat {
+  color: var(--pg-accent);
+}
+
+.pg-log-msg {
+  color: var(--pg-text);
+}
+
+.pg-log-row.is-warn {
+  border-left-color: var(--pg-warn);
+  background: var(--pg-tint-warn);
+}
+
+.pg-log-row.is-warn .pg-log-badge {
+  color: var(--pg-warn);
+}
+
+.pg-log-row.is-critical {
+  border-left-color: var(--pg-crit);
+  background: var(--pg-tint-crit);
+}
+
+.pg-log-row.is-critical .pg-log-badge {
+  color: var(--pg-crit);
+}
+
 /* Phone Overlay */
 .phone-frame {
   width: min(370px, 92vw);
