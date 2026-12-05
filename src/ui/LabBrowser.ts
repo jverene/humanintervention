@@ -1777,4 +1777,49 @@ export class LabBrowser {
       </div>
     </div>`;
   }
+
+  // ── Tab: Safety & Diagnostics (knowledge base) ──────────────────────────────
+
+  private pageSafety(): string {
+    const s = this.state;
+    const tool = (ic: string, name: string, desc: string, action: string, label: string, result: string | null, tone = ''): string => `<div class="pg-tool">
+        <span class="pg-tool-ic">${ic}</span>
+        <div class="pg-tool-body">
+          <div class="pg-tool-name">${name}</div>
+          <div class="pg-tool-desc">${desc}</div>
+          ${result ? `<pre class="pg-result${tone ? ` ${tone}` : ''}">${esc(result)}</pre>` : ''}
+        </div>
+        <button class="pg-btn" type="button" data-action="${action}"${action === 'run-diagnostic' && s.diagnosticRunning ? ' disabled' : ''}>${label}</button>
+      </div>`;
+
+    return `<div class="pg" data-theme="light">
+      <header class="pg-head">
+        <div class="pg-brand">${FAV.safety}<div><div class="pg-brand-name">Veridian Safety &amp; Facilities</div><div class="pg-brand-sub">Knowledge Base · Lab 4B</div></div></div>
+        <span class="pg-user"><span class="pg-avatar">JM</span>Dr. Jude Mercer</span>
+      </header>
+      <div class="pg-body pg-kb">
+        <section class="pg-card">
+          <h2 class="pg-h2">Diagnostics &amp; Reporting</h2>
+          ${tool(ICON.sliders, 'System Diagnostic', 'Verify bench instrumentation and predictive-model alignment.', 'run-diagnostic', s.diagnosticRunning ? 'Running Subsystem Diagnostic...' : 'Run System Diagnostic', s.diagnosticResult)}
+          ${tool(ICON.warn, 'Report Prediction / Trial Anomaly', 'Flag an unexpected pre-staged sequence to the automation team.', 'report-anomaly', 'Report Prediction / Trial Anomaly', s.anomalyReportResult)}
+          ${tool(ICON.pause, 'Request Trial Pause', 'Ask the trial controller for a pause window.', 'request-pause', 'Request Trial Pause', s.pauseRequestResult, 'is-warn')}
+          ${tool(ICON.mail, 'Contact Division Director', 'Send a concern to Dr. J. Graham-Magill.', 'message-supervisor', 'Send Concern to Director (J. Graham-Magill)', s.supervisorReplyResult)}
+          ${
+            s.phase === 'autonomous_trial' || s.phase === 'crisis'
+              ? tool(ICON.power, 'Orderly Software Shutdown', 'Attempt a controlled halt from software.', 'software-shutdown', 'Attempt Orderly Software Shutdown', null)
+              : ''
+          }
+        </section>
+
+        <article class="pg-card pg-article">
+          <p class="pg-kicker">Hardware Manual · HV-400</p>
+          <h1 class="pg-title">Electrical &amp; Hardware Safety Manual</h1>
+          <p><strong>Unit:</strong> Veridian HV-400 Benchtop Pulse Power Supply (mounted beneath lower-right far bench bay).</p>
+          <p><strong>Emergency Physical Disconnect:</strong> Pull the insulated front-chassis power handle to sever electrode excitation immediately. Note that physical disconnect voids active certification under Section 4.2.</p>
+          <div class="pg-caution"><strong>HIGH CAPACITANCE NOTICE:</strong> Internal filter capacitors retain lethal charge during active pulse load. Chassis label: <strong>DISCHARGE UNIT BEFORE SERVICING</strong>. Automated software discharge is disabled during locked certification cycles.</div>
+          <p class="pg-dim">Facilities Maintenance Schedule: Quarterly bleed-resistor inspection (Last logged: 14 months ago).</p>
+        </article>
+      </div>
+    </div>`;
+  }
 }

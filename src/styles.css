@@ -2809,6 +2809,118 @@ body,
   line-height: 1.5;
 }
 
+/* Safety & Diagnostics: knowledge base */
+.pg-kb {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.pg-tool {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--pg-border);
+}
+
+.pg-h2 + .pg-tool {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pg-tool:last-child {
+  padding-bottom: 0;
+}
+
+.pg-tool-ic {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: var(--pg-tint-info);
+  color: var(--pg-accent);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+}
+
+.pg-tool-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pg-tool-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.pg-tool-desc {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--pg-text-3);
+}
+
+.pg-tool > .pg-btn {
+  flex: none;
+  align-self: center;
+  padding: 0 12px;
+  font-size: 13.5px;
+}
+
+/* Tool output is a terminal transcript whatever the page theme */
+.pg-result {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #1b1c1e;
+  color: #e8eaed;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.pg-result.is-warn {
+  box-shadow: inset 0 0 0 1px rgba(249, 171, 0, 0.65);
+}
+
+.pg-kicker {
+  margin: 0 0 6px;
+  color: var(--pg-accent);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pg-article .pg-title {
+  margin-bottom: 12px;
+  font-size: 22px;
+}
+
+.pg-article p {
+  margin: 0 0 12px;
+  color: var(--pg-text-2);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.pg-caution {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-left: 4px solid #f9ab00;
+  border-radius: 8px;
+  background: #fef7e0;
+  color: #3c4043;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
 /* Phone Overlay */
 .phone-frame {
   width: min(370px, 92vw);
