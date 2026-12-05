@@ -286,11 +286,85 @@ export class LabBrowser {
   private bezel: HTMLElement | null;
   private cb: LabBrowserCallbacks;
 
+  // The single ephemeral tab (new tab / offline / history page) and navigation history
+  private localTab: LocalTab | null = null;
+  private viewingLocal = false;
+  private navStack: NavEntry[] = [];
+  private navIndex = -1;
+  private suppressNavKey: string | null = null;
+
   constructor(state: GameState, root: HTMLElement, cb: LabBrowserCallbacks) {
     this.state = state;
     this.root = root;
     this.bezel = root.closest('.monitor-bezel') as HTMLElement | null;
     this.cb = cb;
     this.bindEvents();
+  }
+
+  // ── Navigation ──────────────────────────────────────────────────────────────
+
+  private currentSite(): SiteMeta | null {
+    const s = this.state;
+    return !this.viewingLocal && s.openTabs.includes(s.activeTab) ? SITE[s.activeTab] : null;
+  }
+
+  private currentPageId(): MonitorTabId | LocalPageId {
+    return this.viewingLocal ? (this.localTab?.id ?? 'ntp') : this.state.activeTab;
+  }
+
+  private currentEntry(): NavEntry | null {
+    const at = this.state.getLabClockString();
+    if (this.viewingLocal) {
+      return this.localTab ? { local: this.localTab.id, query: this.localTab.query, at } : null;
+    }
+    return this.state.openTabs.includes(this.state.activeTab)
+      ? { tab: this.state.activeTab, at }
+      : null;
+  }
+
+  private locationKey(): string {
+    const entry = this.currentEntry();
+    return entry ? navKey(entry) : '';
+  }
+
+  /** Record the location now on screen in the back/forward history. */
+  private syncNav(): void {
+    const entry = this.currentEntry();
+    if (!entry) return;
+    const key = navKey(entry);
+    if (this.suppressNavKey === key) {
+      this.suppressNavKey = null;
+      return;
+    }
+    if (this.navIndex >= 0 && navKey(this.navStack[this.navIndex]) === key) return;
+    this.navStack = this.navStack.slice(0, this.navIndex + 1);
+    this.navStack.push(entry);
+    if (this.navStack.length > 80) this.navStack.shift();
+    this.navIndex = this.navStack.length - 1;
+  }
+
+  private goHistory(delta: number): void {
+    const index = this.navIndex + delta;
+    const entry = this.navStack[index];
+    if (!entry) return;
+    this.blurField();
+    this.navIndex = index;
+    this.suppressNavKey = navKey(entry);
+    this.popover = null;
+    this.reloading = false;
+    this.applyEntry(entry);
+    this.render();
+  }
+
+  private applyEntry(entry: NavEntry): void {
+    if (entry.local) {
+      this.localTab = { id: entry.local, title: LOCAL_TITLE[entry.local], query: entry.query };
+      this.viewingLocal = true;
+    } else if (entry.tab) {
+      // The History page behaves like browser UI: it stays open when you pick something from it
+      if (this.viewingLocal && this.localTab?.id !== 'history') this.localTab = null;
+      this.viewingLocal = false;
+      this.state.openTab(entry.tab);
+    }
   }
 }
