@@ -1985,4 +1985,6 @@ class HumanInterventionGame {
   }
 }
 
-new HumanInterventionGame();
+const game = new HumanInterventionGame();
+// Debug handle for the headless test harness; compiled out of production builds
+if (import.meta.env.DEV) (window as unknown as { __game: HumanInterventionGame }).__game = game;
