@@ -786,6 +786,111 @@ export class AfterlifeScene {
 
   private buildVision(vision: VisionId, g: THREE.Group, d: Diorama): void {
     switch (vision) {
+      // ── The analogy itself: a dish of cells beside a dish with Jude at his bench ──────────
+      case 'dishes': {
+        const left = colonyDish(0.19, 16);
+        left.group.position.set(-0.23, -0.16, 0);
+        const right = colonyDish(0.19, 0);
+        right.group.position.set(0.23, -0.16, 0);
+        const lab = miniLab();
+        lab.group.scale.setScalar(0.72);
+        lab.group.position.set(0.23, -0.152, 0.01);
+        lab.group.rotation.y = -0.55;
+        // The reward on the far side of Jude's dish is the contract, not sugar
+        right.pellet.position.set(0.14, 0.075, 0.02);
+        right.pellet.scale.set(0.5, 1.5, 0.4);
+        g.add(left.group, right.group, lab.group);
+        const finger = giantFinger();
+        finger.position.set(0.23, 0.0, 0.0);
+        finger.rotation.z = 0.12;
+        g.add(finger);
+        const electrode = solid(0xb9c1c9, { metalness: 0.8, roughness: 0.3 });
+        g.add(mesh(new THREE.BoxGeometry(0.012, 0.14, 0.012), electrode, -0.4, -0.09, 0));
+        g.add(mesh(new THREE.BoxGeometry(0.012, 0.14, 0.012), electrode, 0.4, -0.09, 0));
+        d.update = (_dt, t) => {
+          left.cells.forEach((cell, i) => {
+            const k = (t * 0.06 + i / left.cells.length) % 1;
+            cell.position.set(-0.15 + k * 0.26, 0.026, Math.sin(i * 2.4 + t * 1.3) * 0.1 * (1 - k * 0.6));
+            cell.scale.setScalar(0.6 + 0.4 * Math.sin(t * 3 + i));
+          });
+          lab.person.rightArm.rotation.x = -1.1 + Math.max(0, Math.sin(t * 5)) * 0.35;
+          finger.position.y = -0.02 + Math.sin(t * 0.8) * 0.04;
+        };
+        break;
+      }
+      // ── The sequence was written first: a typed tape unspools from the machine, Jude walks it ──
+      case 'script': {
+        const tex = paper(0.8, 0.11, (c, W, H) => {
+          c.fillStyle = '#efe9da';
+          c.fillRect(0, 0, W, H);
+          c.fillStyle = '#2b3038';
+          c.font = '600 30px ui-monospace, monospace';
+          c.fillText('PULSE 014  ·  240ms  ·  75mV   ACCEPTED', 18, 50);
+          c.fillText('PULSE 015  ·  300ms  ·  90mV   ACCEPTED', 18, 96);
+          c.fillText('FINAL PULSE  ·  420ms  ·  135mV  ⏎', 18, 142);
+        });
+        tex.position.set(0.06, -0.13, 0);
+        tex.rotation.x = -Math.PI / 2;
+        g.add(tex);
+        const machine = mesh(new THREE.BoxGeometry(0.14, 0.1, 0.16), solid(0x2b3038, { metalness: 0.5, roughness: 0.35 }), -0.38, -0.1, 0);
+        g.add(machine);
+        g.add(mesh(new THREE.BoxGeometry(0.05, 0.004, 0.09), glow(0.6, 1.6, 2.2), -0.36, -0.048, 0));
+        const walker = miniPerson();
+        walker.group.scale.setScalar(1.3);
+        g.add(walker.group);
+        const bolt = lightning(
+          [
+            new THREE.Vector3(-0.3, 0.1, 0),
+            new THREE.Vector3(-0.18, 0.04, 0.02),
+            new THREE.Vector3(-0.08, 0.08, -0.02),
+            new THREE.Vector3(0.02, 0.0, 0.01),
+          ],
+          [2.6, 2.4, 0.9],
+        );
+        g.add(bolt);
+        d.update = (_dt, t) => {
+          const k = (t * 0.05) % 1;
+          walker.group.position.set(-0.28 + k * 0.62, -0.125, 0);
+          walker.group.position.y += Math.abs(Math.sin(t * 6)) * 0.012;
+          (tex.material as THREE.MeshBasicMaterial).map!.offset.x = -t * 0.03;
+          bolt.visible = Math.sin(t * 7) > 0.75;
+        };
+        break;
+      }
+      // ── "My version of your sugar": the colony crossing the strip toward the reward ─────────
+      case 'field': {
+        const dish = colonyDish(0.27, 26);
+        dish.group.position.y = -0.18;
+        g.add(dish.group);
+        const money = paper(0.16, 0.08, (c, W, H) => {
+          c.fillStyle = '#1f4a2c';
+          c.fillRect(0, 0, W, H);
+          c.strokeStyle = '#cfe6cf';
+          c.lineWidth = 4;
+          c.strokeRect(6, 6, W - 12, H - 12);
+          c.fillStyle = '#e6f2e0';
+          c.font = '700 60px ui-sans-serif, sans-serif';
+          c.textAlign = 'center';
+          c.fillText('$30,000', W / 2, H * 0.68);
+        });
+        money.position.set(0.2, 0.04, 0);
+        g.add(money);
+        g.add(giantFinger().rotateZ(0.0).translateX(0).translateY(-0.05));
+        d.update = (_dt, t) => {
+          dish.cells.forEach((cell, i) => {
+            const speed = 0.018 + (i % 4) * 0.004;
+            const k = (t * speed + i / dish.cells.length) % 1;
+            const inStrip = Math.abs(k - 0.3) < 0.05;
+            cell.position.set(-0.22 + k * 0.38, 0.026, Math.sin(i * 2.4 + t) * 0.16);
+            const died = k > 0.3 && k < 0.42 && i % 5 === 0;
+            cell.scale.setScalar(inStrip ? 1.5 : died ? 0.001 : 0.7 + 0.3 * Math.sin(t * 4 + i));
+            (cell.material as THREE.MeshBasicMaterial).color.setRGB(0.55, 2.2, 1.9);
+          });
+          money.position.y = 0.04 + Math.sin(t * 1.4) * 0.02;
+          money.rotation.y = Math.sin(t * 0.6) * 0.5;
+        };
+        break;
+      }
     }
   }
 
