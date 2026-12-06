@@ -150,12 +150,19 @@ export class AfterlifeScene {
   private readonly bandCanvas: HTMLCanvasElement;
   private bandTarget = 0;
 
+  private readonly wave: THREE.Mesh;
+  private readonly waveMat: THREE.MeshBasicMaterial;
+  private waveAge = 99;
+
   private readonly rings: { mesh: THREE.Mesh; spin: [number, number]; mat: THREE.MeshBasicMaterial }[] = [];
   private readonly particles: THREE.Points;
   private readonly keyLight: THREE.PointLight;
   private readonly fillLight: THREE.AmbientLight;
 
   private time = 0;
+  private pulse = 0;
+  private silence = 0;
+  private silenceTarget = 0;
   private yaw = 0;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, center: THREE.Vector3) {
@@ -353,6 +360,21 @@ export class AfterlifeScene {
     stations.forEach((s, i) => this.addWord(s, i * 0.06));
 
     if (vision) this.addDiorama(vision);
+  }
+
+  /** God says nothing: the words drain out of the void. */
+  showSilence(): void {
+    this.dissolveWords();
+    this.bandTarget = 0;
+    this.silenceTarget = 1;
+  }
+
+  /** The last line has been said. Everything thins out toward black. */
+  showEnding(): void {
+    this.showSilence();
+    this.pulse = 0.5;
+    this.waveAge = 0;
+    for (const d of this.dioramas) d.update = () => {};
   }
 
   update(dt: number, yaw: number): void {
