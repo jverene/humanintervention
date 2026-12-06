@@ -7,6 +7,33 @@ import type { VisionId } from '../narrative/AfterlifeDialogue';
 
 type Tint = 'main' | 'cool' | 'warm';
 
+interface Station {
+  text: string;
+  angle: number;
+  y: number;
+  radius: number;
+  scale: number;
+  tint: Tint;
+  opacity: number;
+  mirror: boolean;
+  flip: boolean;
+}
+
+interface WordPlane {
+  mesh: THREE.Mesh;
+  material: THREE.MeshBasicMaterial;
+  angle: number;
+  baseY: number;
+  radius: number;
+  width: number;
+  height: number;
+  scale: number;
+  opacity: number;
+  age: number;
+  delay: number;
+  phase: number;
+}
+
 const GOD_FONT = "600 68px 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif";
 const SERIF = "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif";
 const WRAP_CHARS = 18;
@@ -79,6 +106,22 @@ function smooth01(x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+function wrap(text: string, maxChars: number): string[] {
+  const lines: string[] = [];
+  let cur = '';
+  for (const word of text.split(/\s+/)) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (next.length > maxChars && cur) {
+      lines.push(cur);
+      cur = word;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
 /**
  * The afterlife: Jude stands in a folding nebula, and when God answers the answer is everywhere —
  * repeated on a ring of glowing text around the player, who can turn a full 360° — with a small
@@ -94,12 +137,17 @@ export class AfterlifeScene {
   private readonly bloomPass: UnrealBloomPass;
   private readonly voidMat: THREE.ShaderMaterial;
 
+  private readonly words = new THREE.Group();
+  private active: WordPlane[] = [];
+  private fading: WordPlane[] = [];
+
   private readonly rings: { mesh: THREE.Mesh; spin: [number, number]; mat: THREE.MeshBasicMaterial }[] = [];
   private readonly particles: THREE.Points;
   private readonly keyLight: THREE.PointLight;
   private readonly fillLight: THREE.AmbientLight;
 
   private time = 0;
+  private yaw = 0;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, center: THREE.Vector3) {
     this.renderer = renderer;
@@ -219,5 +267,243 @@ export class AfterlifeScene {
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
+  }
+
+  /** Shown for the first time, or again after a restart: begin with an empty, waiting void. */
+  enter(): void {
+    this.clearContent();
+    this.time = 0;
+    this.pulse = 0;
+    this.silence = 0;
+    this.silenceTarget = 0;
+    this.bandTarget = 0;
+    this.bandMat.opacity = 0;
+    this.waveAge = 99;
+    this.root.visible = true;
+  }
+
+  exit(): void {
+    this.clearContent();
+    this.root.visible = false;
+  }
+
+  resize(width: number, height: number): void {
+    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer?.setSize(width, height);
+  }
+
+  setBloom(enabled: boolean): void {
+    this.bloomPass.enabled = enabled;
+  }
+
+  /** Where the player is looking when a reply arrives; new words and dioramas appear in front of them. */
+  setFacing(yaw: number): void {
+    this.yaw = yaw;
+  }
+
+  /**
+   * God speaks: the reply is set all around the player, sentence by sentence, and the analogy it
+   * makes is staged as a little floating diorama that stays in the void afterwards.
+   */
+  showResponse(sentences: string[], vision: VisionId | null): void {
+    this.dissolveWords();
+    this.pulse = 1;
+    this.waveAge = 0;
+    this.silenceTarget = 0;
+    this.paintBand(sentences.join('  ✦  '));
+    // Quiet enough to sit behind the plaques rather than compete with them
+    this.bandTarget = 0.3;
+
+    const yaw = this.yaw;
+    const stations: Station[] = [];
+    sentences.forEach((text, i) => {
+      // The first piece hangs high, dead ahead. The rest alternate right and left of the gaze, a little lower
+      // and a step further out each pair, so none is hidden behind another or behind the diorama below.
+      const side = i % 2 === 1 ? 1 : -1;
+      const lead = i === 0 ? 0 : side * (0.46 + 0.6 * Math.floor((i - 1) / 2));
+      const height = i === 0 ? 1.2 : i >= 3 ? 0.9 : 0.2;
+      stations.push({ text, angle: yaw + lead, y: height, radius: 4.2, scale: i === 0 ? 1.75 : 1.2, tint: 'main', opacity: 1, mirror: false, flip: false });
+      // The same words again on the far side of the ring
+      stations.push({ text, angle: yaw + lead + Math.PI, y: 0.4, radius: 5, scale: 1.1, tint: 'cool', opacity: 0.85, mirror: false, flip: false });
+    });
+    // Distant echoes on every side, some mirrored or upside down
+    const n = Math.max(1, sentences.length);
+    for (let k = 0; k < 14; k++) {
+      stations.push({
+        text: sentences[k % n],
+        angle: yaw + (k / 14) * Math.PI * 2 + 0.41,
+        y: ((k * 5) % 9) * 0.42 - 1.5,
+        radius: 9 + (k % 3) * 1.5,
+        scale: 0.7,
+        tint: k % 2 ? 'warm' : 'cool',
+        opacity: 0.55,
+        mirror: k % 3 === 0,
+        flip: k % 4 === 0,
+      });
+    }
+    stations.forEach((s, i) => this.addWord(s, i * 0.06));
+
+    if (vision) this.addDiorama(vision);
+  }
+
+  update(dt: number, yaw: number): void {
+    if (!this.root.visible) return;
+    const time = (this.time += dt);
+    this.yaw = yaw;
+    this.pulse = Math.max(0, this.pulse - dt * 1.1);
+    this.silence += (this.silenceTarget - this.silence) * (1 - Math.exp(-0.45 * dt));
+
+    this.voidMat.uniforms.uTime.value = time;
+    this.voidMat.uniforms.uPulse.value = this.pulse;
+    this.voidMat.uniforms.uSilence.value = this.silence;
+    const live = 1 - this.silence;
+
+    for (const r of this.rings) {
+      r.mesh.rotation.x += r.spin[0] * dt;
+      r.mesh.rotation.y += r.spin[1] * dt;
+      r.mat.opacity = r.mat.opacity * 0.98 + (0.22 + Math.sin(time * 0.6 + r.spin[0] * 50) * 0.06) * live * 0.02;
+    }
+    this.particles.rotation.y = time * 0.012;
+    this.particles.rotation.x = Math.sin(time * 0.05) * 0.08;
+    (this.particles.material as THREE.PointsMaterial).opacity = 0.85 * live;
+
+    this.bandMat.opacity += (this.bandTarget * live - this.bandMat.opacity) * (1 - Math.exp(-2.2 * dt));
+    this.bandTex.offset.x += dt * 0.01;
+
+    this.waveAge += dt;
+    const waveK = smooth01(this.waveAge / 1.6);
+    this.wave.scale.setScalar(0.4 + waveK * 15);
+    this.waveMat.opacity = Math.max(0, 1 - this.waveAge / 1.6) * 0.9;
+
+    this.keyLight.intensity = 36 * (1 - this.silence * 0.75);
+    this.fillLight.intensity = 1.3 * (1 - this.silence * 0.6);
+
+    // Words fly in from further out, breathe, and dissolve again
+    const place = (w: WordPlane, k: number, boost: number) => {
+      const radius = w.radius + (1 - k) * 2.4;
+      const float = Math.sin(time * 0.7 + w.phase) * 0.05;
+      w.mesh.position.set(
+        this.center.x - Math.sin(w.angle) * radius,
+        this.center.y + w.baseY + float,
+        this.center.z - Math.cos(w.angle) * radius,
+      );
+      const breathe = (1 + Math.sin(time * 0.9 + w.phase) * 0.03) * (k * w.scale + (1 - k) * w.scale * 0.6) * boost;
+      w.mesh.scale.set(w.width * breathe * (w.mesh.userData.mirror ? -1 : 1), w.height * breathe, 1);
+      w.material.opacity = w.opacity * k;
+    };
+    for (const w of this.active) {
+      w.age += dt;
+      place(w, smooth01((w.age - w.delay) / 0.9), 1);
+    }
+    for (let i = this.fading.length - 1; i >= 0; i--) {
+      const w = this.fading[i];
+      w.age += dt;
+      const k = Math.max(0, 1 - w.age / 0.55);
+      place(w, k, 1 + (1 - k) * 0.25);
+      if (k === 0) {
+        this.words.remove(w.mesh);
+        w.material.map?.dispose();
+        w.material.dispose();
+        this.fading.splice(i, 1);
+      }
+    }
+
+    for (let i = 0; i < this.dioramas.length; i++) {
+      const d = this.dioramas[i];
+      d.age += dt;
+      const k = smooth01(d.age / 1.2);
+      const overshoot = 1 + Math.sin(k * Math.PI) * 0.16 * (1 - k);
+      d.group.scale.setScalar(Math.max(0.001, k * overshoot));
+      d.group.quaternion.copy(d.facing);
+      d.group.rotateY(Math.sin(time * 0.35 + i * 1.7) * 0.3);
+      d.group.position.y = d.group.userData.baseY + Math.sin(time * 0.65 + i * 1.3) * 0.035;
+      d.update(dt, time);
+    }
+
+    if (this.composer) this.composer.render();
+  }
+
+  // ── Words ──────────────────────────────────────────────────────────────────────────────
+
+  private dissolveWords(): void {
+    for (const w of this.active) {
+      w.age = 0;
+      this.fading.push(w);
+    }
+    this.active = [];
+  }
+
+  private addWord(s: Station, delay: number): void {
+    const lines = wrap(s.text, WRAP_CHARS);
+    const cv = document.createElement('canvas');
+    const c = cv.getContext('2d')!;
+    // Sized to the words themselves, so a short piece gets a short plaque
+    c.font = GOD_FONT;
+    const widest = Math.max(...lines.map((line) => c.measureText(line).width));
+    cv.width = Math.max(384, Math.ceil(widest) + 150);
+    cv.height = lines.length * 92 + 92;
+
+    c.translate(cv.width / 2, cv.height / 2);
+    if (s.mirror) c.scale(-1, 1);
+    if (s.flip) c.scale(1, -1);
+    c.font = GOD_FONT;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+
+    // The pieces meant to be read sit on a soft dark plaque, so they hold against any part of the nebula
+    const plaque = s.opacity >= 0.8;
+    if (plaque) {
+      c.shadowColor = 'rgba(4, 2, 12, 0.9)';
+      c.shadowBlur = 40;
+      c.fillStyle = s.tint === 'main' ? 'rgba(6, 3, 16, 0.8)' : 'rgba(6, 3, 16, 0.5)';
+      const w = Math.min(cv.width - 24, widest + 130);
+      const h = lines.length * 92 + 24;
+      c.fillRect((-w) / 2, (-h) / 2, w, h);
+      c.fillRect((-w) / 2, (-h) / 2, w, h);
+      c.shadowBlur = 0;
+    }
+
+    c.shadowColor = s.tint === 'main' ? 'rgba(255, 214, 150, 0.6)' : s.tint === 'cool' ? 'rgba(130, 220, 255, 0.55)' : 'rgba(255, 150, 225, 0.55)';
+    c.shadowBlur = 14;
+    c.fillStyle = s.tint === 'main' ? '#fff8ec' : s.tint === 'cool' ? '#e6f7ff' : '#ffe6f8';
+    const rows = lines.map((_line, i) => (i - (lines.length - 1) / 2) * 92);
+    lines.forEach((line, i) => c.fillText(line, 0, rows[i]));
+    // A second pass without the blur keeps the letters crisp inside their halo
+    c.shadowBlur = 0;
+    lines.forEach((line, i) => c.fillText(line, 0, rows[i]));
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    // Only a little above the bloom threshold: a halo, not a flare
+    const boost = s.tint === 'main' ? 1.4 : 1.15;
+    const material = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: new THREE.Color(boost, boost, boost),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false,
+    });
+    const height = (0.2 * lines.length + 0.1) * s.scale;
+    const m = new THREE.Mesh(PLANE, material);
+    m.userData.mirror = s.mirror;
+    m.lookAt(this.center.x, this.center.y, this.center.z);
+    if (s.flip) m.rotateZ(Math.PI);
+    this.words.add(m);
+    this.active.push({
+      mesh: m,
+      material,
+      angle: s.angle,
+      baseY: s.y,
+      radius: s.radius,
+      width: height * (cv.width / cv.height),
+      height,
+      scale: 1,
+      opacity: s.opacity,
+      age: 0,
+      delay,
+      phase: Math.random() * Math.PI * 2,
+    });
   }
 }
