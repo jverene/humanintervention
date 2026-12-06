@@ -13,6 +13,8 @@ export class AudioEngine {
   private centrifugeOsc: OscillatorNode | null = null;
   private radioGain: GainNode | null = null;
   private noiseNodes: AudioBufferSourceNode[] = [];
+  private afterlifeGain: GainNode | null = null;
+  private afterlifeNodes: AudioNode[] = [];
 
   private volume = 0.75;
   private muted = false;
@@ -478,6 +480,96 @@ export class AudioEngine {
     if (this.ctx && this.ambientGain) {
       this.ambientGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
     }
+  }
+
+  /** A low, breathing drone under the final conversation. The lab itself stays silent. */
+  enterAfterlifeDrone(): void {
+    if (!this.ctx || !this.masterGain) return;
+    this.stopAfterlifeDrone();
+    const now = this.ctx.currentTime;
+    const bus = this.ctx.createGain();
+    bus.gain.setValueAtTime(0.0001, now);
+    bus.gain.exponentialRampToValueAtTime(0.5, now + 3);
+    bus.connect(this.masterGain);
+    this.afterlifeGain = bus;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 240;
+    lp.connect(bus);
+    for (const [f, detune] of [
+      [55, -6],
+      [55, 7],
+      [82.5, 3],
+      [110, -4],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = f;
+      osc.detune.value = detune;
+      osc.connect(lp);
+      osc.start(now);
+      this.afterlifeNodes.push(osc);
+    }
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 0.09;
+    const lfoDepth = this.ctx.createGain();
+    lfoDepth.gain.value = 0.18;
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(bus.gain);
+    lfo.start(now);
+    this.afterlifeNodes.push(lfo, lfoDepth);
+  }
+
+  /** God answers: a chord that swells up out of the drone and sinks back into it. */
+  playGodVoice(): void {
+    if (!this.ctx || !this.afterlifeGain) return;
+    const now = this.ctx.currentTime;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(300, now);
+    lp.frequency.exponentialRampToValueAtTime(1500, now + 1.2);
+    lp.frequency.exponentialRampToValueAtTime(260, now + 3.6);
+    const swell = this.ctx.createGain();
+    swell.gain.setValueAtTime(0.0001, now);
+    swell.gain.exponentialRampToValueAtTime(0.22, now + 0.9);
+    swell.gain.exponentialRampToValueAtTime(0.0001, now + 4.2);
+    lp.connect(swell);
+    swell.connect(this.afterlifeGain);
+    for (const f of [110, 165, 220, 275, 330]) {
+      for (const detune of [-7, 6]) {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        osc.detune.value = detune;
+        osc.connect(lp);
+        osc.start(now);
+        osc.stop(now + 4.4);
+      }
+    }
+  }
+
+  /** God says nothing: the drone drops away under the question. */
+  playGodSilence(): void {
+    if (!this.ctx || !this.afterlifeGain) return;
+    this.afterlifeGain.gain.setTargetAtTime(0.14, this.ctx.currentTime, 1.6);
+  }
+
+  private stopAfterlifeDrone(): void {
+    if (this.ctx && this.afterlifeGain) {
+      const now = this.ctx.currentTime;
+      this.afterlifeGain.gain.cancelScheduledValues(now);
+      this.afterlifeGain.gain.setTargetAtTime(0.0001, now, 0.15);
+      const nodes = this.afterlifeNodes;
+      window.setTimeout(() => {
+        for (const n of nodes) {
+          if ('stop' in n) (n as OscillatorNode).stop();
+          n.disconnect();
+        }
+      }, 900);
+    }
+    this.afterlifeGain = null;
+    this.afterlifeNodes = [];
   }
 
   setCentrifugeSpinning(on: boolean): void {
