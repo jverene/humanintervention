@@ -1009,6 +1009,63 @@ export class AfterlifeScene {
         };
         break;
       }
+      // ── "You waited": hands in the lap while the enclosure gives way ────────────────────────
+      case 'waiting': {
+        const chair = new THREE.Group();
+        chair.add(mesh(new THREE.BoxGeometry(0.1, 0.012, 0.1), solid(0x262a30), 0, -0.1, 0));
+        chair.add(mesh(new THREE.BoxGeometry(0.1, 0.14, 0.012), solid(0x262a30), 0, -0.03, 0.05));
+        const sitter = miniPerson();
+        sitter.group.position.y = -0.104;
+        sitter.group.rotation.y = Math.PI * 0.5;
+        sitter.rightArm.rotation.set(0.9, 0, -0.5);
+        (sitter.group.children[3] as THREE.Mesh).rotation.set(0.9, 0, 0.5);
+        chair.add(sitter.group);
+        chair.position.set(-0.22, 0.0, 0.02);
+        g.add(chair);
+        const lab = miniLab();
+        lab.group.position.set(0.08, -0.16, -0.04);
+        lab.group.rotation.y = 0.6;
+        g.add(lab.group);
+        const crack = new THREE.LineSegments(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-0.17, 0.07, -0.03),
+            new THREE.Vector3(-0.12, 0.03, 0.01),
+            new THREE.Vector3(-0.12, 0.03, 0.01),
+            new THREE.Vector3(-0.1, 0.08, 0.04),
+            new THREE.Vector3(-0.12, 0.03, 0.01),
+            new THREE.Vector3(-0.07, 0.0, 0.03),
+          ]),
+          new THREE.LineBasicMaterial({ color: new THREE.Color(3, 0.6, 0.4) }),
+        );
+        crack.position.set(0.08, -0.16, -0.04);
+        crack.rotation.y = 0.6;
+        g.add(crack);
+        const gauge = paper(0.16, 0.09, (c, W, H) => {
+          c.fillStyle = '#15191d';
+          c.fillRect(0, 0, W, H);
+          c.strokeStyle = '#59636e';
+          c.lineWidth = 4;
+          c.strokeRect(4, 4, W - 8, H - 8);
+          c.fillStyle = '#f2b04a';
+          c.font = '600 40px ui-monospace, monospace';
+          c.fillText('STRESS', 18, 58);
+          c.fillStyle = '#0b0d10';
+          c.fillRect(18, 78, W - 36, 36);
+        });
+        gauge.position.set(0.08, 0.14, 0.02);
+        g.add(gauge);
+        const needle = mesh(new THREE.BoxGeometry(0.24, 0.02, 0.004), glow(2.6, 0.5, 0.3), 0.1, 0.1, 0.025);
+        g.add(needle);
+        d.update = (_dt, t) => {
+          const stress = (t * 0.09) % 1;
+          needle.scale.x = Math.max(0.001, stress);
+          needle.position.x = 0.08 - 0.12 + 0.12 * stress;
+          crack.visible = stress > 0.45 && Math.sin(t * 9) > -0.4;
+          sitter.head.rotation.z = Math.sin(t * 0.8) * 0.12;
+          lab.person.rightArm.visible = false;
+        };
+        break;
+      }
       // ── "My version of your sugar": the colony crossing the strip toward the reward ─────────
       case 'field': {
         const dish = colonyDish(0.27, 26);
@@ -1040,6 +1097,126 @@ export class AfterlifeScene {
           });
           money.position.y = 0.04 + Math.sin(t * 1.4) * 0.02;
           money.rotation.y = Math.sin(t * 0.6) * 0.5;
+        };
+        break;
+      }
+      // ── "You called them failures": the stamp comes down on the observation card ─────────────
+      case 'stamp': {
+        const card = paper(0.4, 0.26, (c, W, H) => {
+          c.fillStyle = '#efe9da';
+          c.fillRect(0, 0, W, H);
+          c.fillStyle = '#2b3038';
+          c.font = '500 34px ui-monospace, monospace';
+          c.fillText('OBSERVATION — C-44', 26, 56);
+          c.font = '500 28px ui-monospace, monospace';
+          c.fillText('outer membranes degrading', 26, 110);
+          c.fillText('near gradient boundary.', 26, 152);
+          c.fillText('classification: ________', 26, 206);
+        });
+        card.rotation.x = -Math.PI / 2;
+        card.position.y = -0.17;
+        g.add(card);
+        g.add(mesh(new THREE.BoxGeometry(0.5, 0.02, 0.34), solid(0x4a3b2e, { roughness: 0.7 }), 0, -0.182, 0));
+        const mark = paper(0.26, 0.08, (c, W, H) => {
+          c.fillStyle = '#b3261e';
+          c.font = '800 110px ui-sans-serif, sans-serif';
+          c.textAlign = 'center';
+          c.fillText('FAILURE', W / 2, H * 0.82);
+        });
+        mark.rotation.x = -Math.PI / 2;
+        mark.position.set(0.04, -0.168, 0.03);
+        mark.visible = false;
+        g.add(mark);
+        const stamp = new THREE.Group();
+        stamp.add(mesh(new THREE.BoxGeometry(0.16, 0.04, 0.07), solid(0x3a2a22, { roughness: 0.6 }), 0, 0, 0));
+        stamp.add(mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.08, 12), solid(0x6b4a36), 0, 0.06, 0));
+        stamp.add(mesh(new THREE.SphereGeometry(0.028, 14, 12), solid(0x6b4a36), 0, 0.11, 0));
+        stamp.rotation.y = -0.35;
+        g.add(stamp);
+        d.update = (_dt, t) => {
+          const cycle = (t * 0.32) % 1;
+          const drop = cycle < 0.55 ? 1 - smooth01(cycle / 0.2) : smooth01((cycle - 0.7) / 0.3);
+          stamp.position.y = -0.12 + drop * 0.3;
+          stamp.visible = cycle < 0.72;
+          mark.visible = cycle > 0.2 && cycle < 0.78;
+        };
+        break;
+      }
+      // ── "You closed the warning that named you": the alert shrinks into the corner ──────────
+      case 'window': {
+        const win = paper(0.5, 0.3, (c, W, H) => {
+          c.fillStyle = '#1b1f24';
+          c.fillRect(0, 0, W, H);
+          c.fillStyle = '#2a3037';
+          c.fillRect(0, 0, W, 46);
+          c.fillStyle = '#c8ced4';
+          c.font = '500 24px ui-sans-serif, sans-serif';
+          c.fillText('Pathway Integrity Alert', 18, 32);
+          c.fillStyle = '#e0e4e8';
+          c.beginPath();
+          c.moveTo(W - 34, 26);
+          c.lineTo(W - 20, 26);
+          c.fill();
+          c.fillStyle = '#f28b82';
+          c.font = '700 28px ui-sans-serif, sans-serif';
+          c.fillText('PATHWAY INTEGRITY ALERT — OPERATOR DESIGNED', 18, 96);
+          c.fillStyle = '#bdc1c6';
+          c.font = '400 22px ui-sans-serif, sans-serif';
+          c.fillText('Colony C-44 is routing across the damaging band.', 18, 140);
+          c.fillText('Route source: Operator Protocol #409-C44.', 18, 176);
+          c.fillText('Author: J. Mercer.', 18, 212);
+        });
+        g.add(win);
+        const cursor = mesh(new THREE.ConeGeometry(0.016, 0.04, 3), glow(2.6, 2.6, 2.6), 0.3, 0.05, 0.02);
+        cursor.rotation.x = Math.PI;
+        g.add(cursor);
+        const finger = giantFinger();
+        finger.rotation.set(-0.9, 0.2, 0);
+        finger.scale.setScalar(0.8);
+        g.add(finger);
+        const minimized = paper(0.16, 0.05, (c, W, H) => {
+          c.fillStyle = '#2a3037';
+          c.fillRect(0, 0, W, H);
+          c.fillStyle = '#c8ced4';
+          c.font = '500 30px ui-sans-serif, sans-serif';
+          c.fillText('Pathway Alert  [OPERATOR DESIGNED]', 12, 36);
+        });
+        minimized.visible = false;
+        g.add(minimized);
+        d.update = (_dt, t) => {
+          const cycle = (t * 0.16) % 1;
+          const k = cycle < 0.45 ? smooth01(cycle / 0.45) : 0;
+          win.scale.setScalar(Math.max(0.001, 1 - k * 0.985));
+          win.position.set(-k * 0.36, k * 0.2, 0);
+          minimized.visible = k > 0.98;
+          minimized.position.set(0.0, -0.19, 0.02);
+          cursor.position.set(0.3 - k * 0.12, 0.05 + k * 0.18, 0.02);
+          finger.position.set(-0.16 + k * 0.03, -0.28 + k * 0.1, 0.1);
+        };
+        break;
+      }
+      // ── "I watched": a colossal eye over the little lab, through the glass of its dish ────────
+      case 'eye':
+      default: {
+        const lab = miniLab();
+        lab.group.position.set(0, -0.15, 0);
+        lab.group.rotation.y = 0.75;
+        g.add(lab.group);
+        g.add(mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 48, 1, true), glass(0xcfe8f5, 0.16), 0, -0.13, 0));
+        g.add(mesh(new THREE.CircleGeometry(0.4, 48), glass(0x2f7f78, 0.3), 0, -0.152, 0).rotateX(-Math.PI / 2));
+        const eye = giantEye();
+        eye.group.position.set(0, 0.2, 0.08);
+        eye.group.rotation.set(0.55, 0, 0);
+        g.add(eye.group);
+        const finger = giantFinger();
+        finger.position.set(-0.3, -0.05, -0.05);
+        finger.rotation.z = -0.3;
+        g.add(finger);
+        d.update = (_dt, t) => {
+          eye.lid.rotation.x = -2.4 + Math.max(0, Math.sin(t * 0.5)) * 1.5;
+          eye.group.rotation.y = Math.sin(t * 0.3) * 0.2;
+          lab.person.rightArm.rotation.x = -1.1 + Math.max(0, Math.sin(t * 4.2)) * 0.3;
+          finger.position.y = -0.05 + Math.sin(t * 0.9) * 0.03;
         };
         break;
       }
