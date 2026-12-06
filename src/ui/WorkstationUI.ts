@@ -1,5 +1,18 @@
 import { GameState, sameParams } from '../state/GameState';
 import { FocusMode, LenaReplyType, MonitorTabId, NoteStance, PhoneAppId, PulseParams } from '../types';
+/** What the afterlife overlay should show; God's lines are not in it — they are in the world. */
+export interface AfterlifeView {
+  /** Jude's line as a subtitle. */
+  caption: string;
+  /** Quiet stage direction shown in place of the subtitle ("Nothing answers."). */
+  note: string;
+  choices: { id: string; label: string }[];
+  /** Index of the answer the arrow keys / Enter will pick. */
+  selected: number;
+  /** One line under the answers. */
+  hint: string;
+  showEndActions: boolean;
+}
 import { ColonyCellView } from '../scene/LabScene';
 import { LabBrowser } from './LabBrowser';
 
@@ -121,6 +134,10 @@ export class WorkstationUI {
   private bezelTelemetry: HTMLElement;
   private inspectTitle: HTMLElement;
   private inspectBody: HTMLElement;
+  private afterlifeCaption: HTMLElement;
+  private afterlifeChoices: HTMLElement;
+  private afterlifeHint: HTMLElement;
+  private afterlifeEndActions: HTMLElement;
 
   private browser: LabBrowser;
   private openedMailId: string | null = 'mail-boss';
@@ -807,5 +824,50 @@ export class WorkstationUI {
       this.colonyMetaEl.textContent =
         `OPTICS: ${this.colonyMode.toUpperCase()} · PROBES: ${s.telemetry.colonyProbesFired} · MEMBRANE: ${Math.round(s.colonyIntegrity)}% · ${s.rewardSignalActive ? 'REWARD ACTIVE' : 'FIELD NOMINAL'}`;
     }
+  }
+
+  /**
+   * The final conversation's overlay. God's half lives in the 3D void around the player, so all that
+   * is drawn here is Jude's own line as a subtitle, the things he could say next, and — at the very
+   * end — the way out. Number keys always work; the cursor may be captured for looking around.
+   */
+  renderAfterlife(view: AfterlifeView): void {
+    // Jude's subtitle: restarted from transparent whenever the line changes
+    const isNote = view.note !== '';
+    const line = isNote ? view.note : view.caption;
+    if (this.afterlifeCaption.textContent !== line || this.afterlifeCaption.classList.contains('is-note') !== isNote) {
+      this.afterlifeCaption.textContent = line;
+      this.afterlifeCaption.classList.toggle('is-note', isNote);
+      this.afterlifeCaption.classList.toggle('is-jude', !isNote);
+      this.afterlifeCaption.classList.remove('is-shown');
+      if (line) {
+        // Force a style flush so the fade-in restarts for the new line
+        void this.afterlifeCaption.offsetWidth;
+        this.afterlifeCaption.classList.add('is-shown');
+      }
+    }
+
+    const choicesKey = view.choices.map((c) => c.id).join('|');
+    if (this.afterlifeChoices.dataset.key !== choicesKey) {
+      this.afterlifeChoices.dataset.key = choicesKey;
+      this.afterlifeChoices.innerHTML = view.choices
+        .map(
+          (c, i) =>
+            `<button class="af-choice-btn" type="button" data-af-choice="${escapeHtml(c.id)}"><span class="af-num">${i + 1}</span><span>${escapeHtml(c.label)}</span></button>`,
+        )
+        .join('');
+      this.afterlifeChoices.querySelectorAll('[data-af-choice]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const id = (el as HTMLElement).dataset.afChoice;
+          if (id) this.cb.onAfterlifeChoice(id);
+        });
+      });
+    }
+    this.afterlifeChoices.querySelectorAll<HTMLElement>('[data-af-choice]').forEach((el, i) => {
+      el.classList.toggle('is-selected', i === view.selected);
+    });
+
+    this.afterlifeHint.textContent = view.hint;
+    this.afterlifeEndActions.classList.toggle('hidden', !view.showEndActions);
   }
 }
