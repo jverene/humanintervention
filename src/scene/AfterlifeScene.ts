@@ -857,6 +857,158 @@ export class AfterlifeScene {
         };
         break;
       }
+      // ── "You pressed it": a giant finger on the key, the charge arcing into the dish ───────────
+      case 'key': {
+        const keys = paper(0.34, 0.14, (c, W, H) => {
+          c.fillStyle = '#1d2126';
+          c.fillRect(0, 0, W, H);
+          c.fillStyle = '#343a42';
+          for (let row = 0; row < 4; row++) {
+            for (let col = 0; col < 11; col++) c.fillRect(10 + col * 45, 10 + row * 33, 38, 26);
+          }
+          c.fillStyle = '#7a2a24';
+          c.fillRect(10, 109, 150, 26);
+          c.fillStyle = '#e8dcc8';
+          c.font = '600 20px ui-monospace, monospace';
+          c.fillText('ENTER', 48, 128);
+        });
+        keys.rotation.x = -Math.PI / 2;
+        keys.position.set(-0.08, -0.15, 0.05);
+        g.add(keys);
+        const finger = giantFinger();
+        finger.rotation.set(-0.5, 0, 0);
+        finger.scale.setScalar(1.35);
+        finger.position.set(-0.12, -0.06, 0.08);
+        g.add(finger);
+        const lab = miniLab();
+        lab.group.position.set(0.12, -0.15, -0.06);
+        lab.group.rotation.y = -0.9;
+        g.add(lab.group);
+        const dish = colonyDish(0.11, 10);
+        dish.group.position.set(0.3, -0.15, 0.12);
+        g.add(dish.group);
+        let arc = this.newArc(lab.screen.position, dish.group.position);
+        g.add(arc);
+        d.update = (_dt, t) => {
+          const press = Math.max(0, Math.sin(t * 2.6));
+          finger.position.y = -0.06 - press * 0.055;
+          const strike = press > 0.92;
+          arc.visible = strike;
+          if (strike) {
+            g.remove(arc);
+            arc.geometry.dispose();
+            (arc.material as THREE.Material).dispose();
+            arc = this.newArc(lab.screen.position, dish.group.position);
+            g.add(arc);
+          }
+          dish.cells.forEach((cell, i) => cell.position.set(-0.07 + ((t * 0.03 + i / dish.cells.length) % 1) * 0.14, 0.026, Math.sin(i * 2.1) * 0.05));
+          lab.person.rightArm.rotation.x = -1.1 + press * 0.4;
+        };
+        break;
+      }
+      // ── "You chose the moment": a clock stuck on May 31 while the hands spin ─────────────────
+      case 'clock': {
+        const face = paper(0.34, 0.34, (c, W, H) => {
+          c.fillStyle = '#efe9da';
+          c.beginPath();
+          c.arc(W / 2, H / 2, W / 2 - 4, 0, Math.PI * 2);
+          c.fill();
+          c.strokeStyle = '#2b3038';
+          c.lineWidth = 6;
+          c.stroke();
+          c.fillStyle = '#2b3038';
+          c.font = '600 74px ui-sans-serif, sans-serif';
+          c.textAlign = 'center';
+          c.fillText('MAY', W / 2, H * 0.4);
+          c.fillText('31', W / 2, H * 0.72);
+        });
+        face.position.set(-0.14, 0.02, -0.02);
+        g.add(face);
+        const handMat = solid(0x1d2126);
+        const hour = mesh(new THREE.BoxGeometry(0.012, 0.1, 0.006), handMat, 0, 0.05, 0);
+        const hourPivot = new THREE.Group();
+        hourPivot.position.set(-0.14, 0.02, 0.0);
+        hourPivot.add(hour);
+        const minute = mesh(new THREE.BoxGeometry(0.008, 0.15, 0.006), handMat, 0, 0.075, 0);
+        const minutePivot = new THREE.Group();
+        minutePivot.position.set(-0.14, 0.02, 0.006);
+        minutePivot.add(minute);
+        g.add(hourPivot, minutePivot);
+        const lease = paper(0.22, 0.3, (c, W, H) => {
+          c.fillStyle = '#e6e0d0';
+          c.fillRect(0, 0, W, H);
+          c.fillStyle = '#7a2a24';
+          c.font = '700 54px ui-sans-serif, sans-serif';
+          c.fillText('LEASE', 28, 80);
+          c.fillStyle = '#2b3038';
+          c.font = '500 30px ui-monospace, monospace';
+          for (let i = 0; i < 7; i++) c.fillText(i === 6 ? 'EXPIRES MAY 31' : '——————— · ——————————', 28, 150 + i * 54);
+        });
+        lease.position.set(0.2, 0.02, -0.08);
+        lease.rotation.y = -0.35;
+        g.add(lease);
+        // The hourglass on the pedestal
+        const bulbMat = glass(0xd8c7a0, 0.25);
+        const topBulb = mesh(new THREE.ConeGeometry(0.06, 0.13, 24, 1, true), bulbMat, 0.17, 0.02, 0.1);
+        const bottomBulb = mesh(new THREE.ConeGeometry(0.06, 0.13, 24, 1, true), bulbMat, 0.17, -0.11, 0.1);
+        bottomBulb.rotation.x = Math.PI;
+        g.add(topBulb, bottomBulb);
+        g.add(mesh(new THREE.BoxGeometry(0.15, 0.012, 0.15), solid(0x4a3b2e), 0.17, -0.18, 0.1));
+        g.add(mesh(new THREE.BoxGeometry(0.15, 0.012, 0.15), solid(0x4a3b2e), 0.17, 0.09, 0.1));
+        const sand = mesh(new THREE.ConeGeometry(0.05, 0.07, 20), glow(2.2, 1.6, 0.6), 0.17, -0.13, 0.1);
+        g.add(sand);
+        const stream = mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.1, 6), glow(2.4, 1.8, 0.7), 0.17, -0.03, 0.1);
+        g.add(stream);
+        d.update = (_dt, t) => {
+          minutePivot.rotation.z = -t * 3.2;
+          hourPivot.rotation.z = -t * 0.55;
+          sand.scale.y = 0.35 + 0.65 * (1 - ((t * 0.08) % 1));
+          stream.visible = (t * 0.08) % 1 < 0.85;
+        };
+        break;
+      }
+      // ── "You knew I would pull it": a hand on the plug while the dish goes dark ───────────────
+      case 'plug': {
+        const wall = mesh(new THREE.BoxGeometry(0.34, 0.26, 0.02), solid(0x5b626b, { roughness: 0.9 }), 0, 0.02, -0.1);
+        g.add(wall);
+        const socket = mesh(new THREE.BoxGeometry(0.07, 0.09, 0.012), solid(0xe4e0d4), 0, 0.02, -0.088);
+        g.add(socket);
+        g.add(mesh(new THREE.BoxGeometry(0.01, 0.026, 0.006), new THREE.MeshBasicMaterial({ color: 0x111111 }), -0.016, 0.02, -0.081));
+        g.add(mesh(new THREE.BoxGeometry(0.01, 0.026, 0.006), new THREE.MeshBasicMaterial({ color: 0x111111 }), 0.016, 0.02, -0.081));
+        const plugBody = mesh(new THREE.BoxGeometry(0.06, 0.05, 0.06), solid(0x16181c, { roughness: 0.4 }), 0, 0.02, -0.05);
+        const handGroup = new THREE.Group();
+        const skin = solid(0xd9a98a, { roughness: 0.6 });
+        handGroup.add(mesh(new THREE.BoxGeometry(0.085, 0.03, 0.1), skin, 0, 0.045, 0.03));
+        for (let i = 0; i < 4; i++) {
+          handGroup.add(mesh(new THREE.CapsuleGeometry(0.011, 0.045, 4, 8), skin, -0.03 + i * 0.02, 0.02, -0.012).rotateX(Math.PI / 2));
+        }
+        handGroup.add(mesh(new THREE.CapsuleGeometry(0.011, 0.05, 4, 8), skin, -0.055, 0.02, 0.03).rotateZ(1.2));
+        handGroup.add(mesh(new THREE.CapsuleGeometry(0.026, 0.2, 4, 12), solid(0x2f4a66), 0.02, 0.05, 0.16).rotateX(Math.PI / 2));
+        g.add(plugBody, handGroup);
+        const dish = colonyDish(0.11, 10);
+        dish.group.position.set(0.26, -0.16, 0.06);
+        g.add(dish.group);
+        const cableCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0.02, -0.02),
+          new THREE.Vector3(-0.04, -0.06, 0.08),
+          new THREE.Vector3(-0.1, -0.16, 0.16),
+          new THREE.Vector3(-0.2, -0.18, 0.14),
+        ]);
+        const cable = mesh(new THREE.TubeGeometry(cableCurve, 28, 0.006, 8), solid(0x16181c, { roughness: 0.5 }));
+        g.add(cable);
+        const cellMat = dish.cells[0].material as THREE.MeshBasicMaterial;
+        d.update = (_dt, t) => {
+          const cycle = (t * 0.14) % 1;
+          const pull = cycle < 0.35 ? smooth01(cycle / 0.35) : cycle > 0.85 ? 1 - smooth01((cycle - 0.85) / 0.15) : 1;
+          plugBody.position.z = -0.05 + pull * 0.07;
+          handGroup.position.z = pull * 0.07;
+          cable.position.z = pull * 0.07;
+          cellMat.color.setRGB(0.55 * (1 - pull * 0.9), 2.2 * (1 - pull * 0.85), 1.9 * (1 - pull * 0.85));
+          dish.agar.emissiveIntensity = 0.55 * (1 - pull * 0.8);
+          dish.cells.forEach((cell, i) => cell.position.set(-0.07 + ((t * 0.03 + i / dish.cells.length) % 1) * 0.14, 0.026, Math.sin(i * 2.1) * 0.05));
+        };
+        break;
+      }
       // ── "My version of your sugar": the colony crossing the strip toward the reward ─────────
       case 'field': {
         const dish = colonyDish(0.27, 26);
