@@ -13,6 +13,19 @@ interface ScheduledBeat {
 
 const ROOM_HINT = 'Move mouse to look around · Click objects · Hold E to use · Esc for menu';
 
+/** God's reply, broken at sentence ends and dashes so each piece can be set around the player. */
+function splitSentences(text: string): string[] {
+  const clauses = text.replace(/\s+—\s+/g, '—').split(/(?<=[.!?][’”']?)\s+(?=[‘“A-Z0-9])/);
+  return clauses
+    .flatMap((clause) => {
+      const [head, tail] = clause.split('—');
+      return tail === undefined ? [head.trim()] : [head.trim(), tail.trim()];
+    })
+    .filter((piece) => piece.length > 0);
+}
+
+type AfterlifeStage = 'choices' | 'jude' | 'answer' | 'ending' | 'ended';
+
 class HumanInterventionGame {
   private state = new GameState();
   private audio = new AudioEngine();
@@ -78,6 +91,16 @@ class HumanInterventionGame {
   private blinkDuration = 0.22;
   private heavyBlinkActive = false;
   private fatigueNodTimer = 19.0;
+
+  // The final conversation: Jude's line hangs in the air, then the answer arrives from every side
+  private afterlifeStage: AfterlifeStage = 'choices';
+  private afterlifeTimer = 0;
+  private afterlifeChoiceIndex = 0;
+  private afterlifeChosen: AfterlifeChoice | null = null;
+  private afterlifeCaption = '';
+  private afterlifeNote = '';
+  private afterlifeEndShown = false;
+  private pacingUiTimer = 0;
 
   // Pause-safe narrative beats & transition timeouts
   private scheduledBeats: ScheduledBeat[] = [];
@@ -1448,6 +1471,135 @@ class HumanInterventionGame {
         });
       },
     );
+  }
+
+  private enterAfterlife(): void {
+    this.state.phase = 'afterlife';
+    this.state.focus = 'room';
+    this.audio.enterSilence();
+    this.audio.enterAfterlifeDrone();
+    this.lab.enterAfterlife();
+    this.clearFatigueVisuals();
+
+    this.afterlife = new AfterlifeDialogue(this.state.telemetry);
+    this.afterlifeStage = 'choices';
+    this.afterlifeTimer = 0;
+    this.afterlifeChoiceIndex = 0;
+    this.afterlifeChosen = null;
+    this.afterlifeCaption = '';
+    this.afterlifeNote = '';
+    this.afterlifeEndShown = false;
+
+    this.transitionFlash.className = 'hidden';
+    this.cornerControls.classList.add('hidden');
+    this.reticleLayer.classList.add('hidden');
+    this.narrationBox.classList.add('hidden');
+    this.controlHint.classList.add('hidden');
+
+    this.renderAfterlife();
+    this.syncUiOverlays();
+  }
+
+  private afterlifeHintText(choiceCount: number): string {
+    if (this.afterlifeStage === 'ended') return this.afterlifeEndShown ? '' : 'Look around';
+    if (this.afterlifeStage !== 'choices') return this.pointerLocked ? 'Move mouse to look around' : 'Drag to look around';
+    const pick = choiceCount > 1 ? `1–${choiceCount}` : '1';
+    return this.pointerLocked
+      ? `Move mouse to look around · ↑ ↓ + Enter or ${pick} to answer`
+      : `Drag to look around · Click an answer, or press ${pick}`;
+  }
+
+  private renderAfterlife(): void {
+    if (!this.afterlife) return;
+    const choosing = this.afterlifeStage === 'choices' && !this.afterlife.isEnded();
+    const choices = choosing ? this.afterlife.getChoices() : [];
+    this.afterlifeChoiceIndex = Math.min(this.afterlifeChoiceIndex, Math.max(0, choices.length - 1));
+    this.ui.renderAfterlife({
+      caption: this.afterlifeStage === 'jude' || this.afterlifeStage === 'answer' ? this.afterlifeCaption : '',
+      note: this.afterlifeNote,
+      choices: choices.map((c) => ({ id: c.id, label: c.label })),
+      selected: this.afterlifeChoiceIndex,
+      hint: this.afterlifeHintText(choices.length),
+      showEndActions: this.afterlifeStage === 'ended' && this.afterlifeEndShown,
+    });
+  }
+
+  private moveAfterlifeChoice(dir: number): void {
+    if (!this.afterlife || this.afterlifeStage !== 'choices') return;
+    const count = this.afterlife.getChoices().length;
+    this.afterlifeChoiceIndex = (this.afterlifeChoiceIndex + dir + count) % Math.max(1, count);
+    this.audio.playUiTick(false);
+    this.renderAfterlife();
+  }
+
+  private confirmAfterlifeChoice(index: number, count = this.afterlife?.getChoices().length ?? 0): void {
+    if (!this.afterlife || this.afterlifeStage !== 'choices') return;
+    const choice = this.afterlife.getChoices()[index];
+    if (!choice || index < 0 || index >= count) {
+      this.audio.playUiTick(false);
+      return;
+    }
+    this.handleAfterlifeChoice(choice.id);
+  }
+
+  private handleAfterlifeChoice(choiceId: string): void {
+    if (!this.afterlife || this.afterlife.isEnded() || this.afterlifeStage !== 'choices') return;
+    const chosen = this.afterlife.selectChoice(choiceId);
+    if (!chosen) return;
+
+    this.afterlifeChosen = chosen;
+    this.afterlifeCaption = chosen.judeLine;
+    this.afterlifeNote = '';
+    // The question hangs in the air for a moment before anything answers
+    this.afterlifeStage = 'jude';
+    this.afterlifeTimer = chosen.godReply === null ? 2.8 : 1.6;
+    this.audio.playUiTick(true);
+    this.renderAfterlife();
+  }
+
+  /** The conversation's clock, advanced from tick(): Jude's line → the answer → the next answers. */
+  private advanceAfterlife(): void {
+    const chosen = this.afterlifeChosen;
+    if (!chosen) return;
+
+    if (this.afterlifeStage === 'jude') {
+      if (chosen.godReply !== null) {
+        const sentences = splitSentences(chosen.godReply);
+        this.lab.showGodResponse(sentences, chosen.vision);
+        this.audio.playGodVoice();
+        this.afterlifeStage = 'answer';
+        // Long enough to read every sentence off the ring around the player
+        this.afterlifeTimer = Math.min(10.5, Math.max(5.0, 2.6 + sentences.length * 1.3));
+      } else if (chosen.nextStep === 'final_silence') {
+        this.lab.showGodSilence(true);
+        this.audio.playGodSilence();
+        this.afterlifeStage = 'ending';
+        this.afterlifeTimer = 3.2;
+      } else {
+        this.lab.showGodSilence(false);
+        this.audio.playGodSilence();
+        this.afterlifeNote = 'Nothing answers.';
+        this.afterlifeStage = 'answer';
+        this.afterlifeTimer = 4.6;
+      }
+    } else if (this.afterlifeStage === 'answer') {
+      this.afterlifeStage = 'choices';
+      this.afterlifeCaption = '';
+      this.afterlifeNote = '';
+      this.afterlifeChoiceIndex = 0;
+    } else if (this.afterlifeStage === 'ending') {
+      if (!this.afterlifeNote) {
+        this.afterlifeNote = 'No answer comes.';
+        this.afterlifeTimer = 8.5;
+      } else {
+        this.afterlifeStage = 'ended';
+        this.afterlifeEndShown = true;
+        this.afterlifeNote = '';
+        // Hand the cursor back for Restart / Return to Title
+        if (document.pointerLockElement) document.exitPointerLock();
+      }
+    }
+    this.renderAfterlife();
   }
 
   private restartGame(toTitle: boolean): void {
