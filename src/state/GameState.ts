@@ -179,6 +179,9 @@ export class GameState {
   autonomousPulseTickSec = 0;
   lastPulseVisualAt = -10;
 
+  // Pulse pacing: the bench recharges between pulses, so a run cannot be mashed through in seconds
+  pulseCooldownSec = 0;
+
   // Cold coffee: one sip left, and after that the eyelids have to be held open the hard way
   coffeeSipsLeft = 1;
 
@@ -553,6 +556,21 @@ export class GameState {
     }
     this.emit();
     if (thought) this.showNarration(thought, thoughtDur, thoughtKey);
+  }
+
+  /** True once the reward signal has driven the colony into the damaging field (Phase C harm → end). */
+  get harmActive(): boolean {
+    return this.rewardSignalActive || this.phase === 'crisis';
+  }
+
+  get pulseOnCooldown(): boolean {
+    return this.pulseCooldownSec > 0;
+  }
+
+  /** Called after every pulse: the bench has to recover before the next one may be sent. */
+  startPulseCooldown(): void {
+    this.pulseCooldownSec =
+      this.phase === 'calibration' ? 1.6 : this.phase === 'prediction' ? 2.4 : this.phase === 'autonomous_trial' ? 5.5 : 0;
   }
 
   /**

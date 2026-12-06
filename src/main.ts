@@ -914,6 +914,13 @@ class HumanInterventionGame {
     );
   }
 
+  /** Enter and the Send button only get a soft tick while the bench recharges after a pulse. */
+  private waitOutRecharge(): boolean {
+    if (!this.state.pulseOnCooldown) return false;
+    this.audio.playUiTick(false);
+    return true;
+  }
+
   private handleSendManualOrEditedPulse(params: PulseParams, isEditOfPrediction: boolean): void {
     const s = this.state;
     if (this.waitOutRecharge()) return;
