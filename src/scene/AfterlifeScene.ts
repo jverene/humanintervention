@@ -34,6 +34,14 @@ interface WordPlane {
   phase: number;
 }
 
+interface Diorama {
+  group: THREE.Group;
+  facing: THREE.Quaternion;
+  index: number;
+  age: number;
+  update: (dt: number, t: number) => void;
+}
+
 const GOD_FONT = "600 68px 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif";
 const SERIF = "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif";
 const WRAP_CHARS = 18;
@@ -144,6 +152,7 @@ export class AfterlifeScene {
   private readonly words = new THREE.Group();
   private active: WordPlane[] = [];
   private fading: WordPlane[] = [];
+  private dioramas: Diorama[] = [];
 
   private readonly bandTex: THREE.CanvasTexture;
   private readonly bandMat: THREE.MeshBasicMaterial;
@@ -569,5 +578,82 @@ export class AfterlifeScene {
     c.fillText('✦', W - x0 / 2, BAND_H / 2);
     c.restore();
     this.bandTex.needsUpdate = true;
+  }
+
+  // ── Dioramas ───────────────────────────────────────────────────────────────────────────
+
+  private addDiorama(vision: VisionId): void {
+    const group = new THREE.Group();
+    const diorama: Diorama = { group, facing: new THREE.Quaternion(), index: this.dioramas.length, age: 0, update: () => {} };
+
+    const content = new THREE.Group();
+    content.position.y = 0.46;
+    // Big enough to read from where the player floats: the globe is a window, not a snow globe
+    content.scale.setScalar(1.4);
+    group.add(content);
+    this.buildVision(vision, content, diorama);
+
+    // Pedestal, crystal and a slow gold orbit
+    group.add(mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.045, 48), solid(0x14161c, { metalness: 0.6, roughness: 0.3 }), 0, 0.022, 0));
+    group.add(mesh(new THREE.TorusGeometry(0.35, 0.007, 8, 64), glow(1.6, 1.2, 0.5), 0, 0.047, 0).rotateX(Math.PI / 2));
+    group.add(mesh(new THREE.SphereGeometry(0.7, 40, 28), glass(0x9fd8ff, 0.045), 0, 0.46, 0));
+    group.add(mesh(new THREE.SphereGeometry(0.685, 40, 28), glow(0.25, 0.5, 0.9, 0.03), 0, 0.46, 0));
+    const orbit = mesh(new THREE.TorusGeometry(0.8, 0.005, 8, 96), glow(1.8, 1.3, 0.5, 0.9), 0, 0.46, 0);
+    orbit.rotation.x = Math.PI / 2 + 0.35;
+    group.add(orbit);
+    const innerUpdate = diorama.update;
+    diorama.update = (dt, t) => {
+      orbit.rotation.z += dt * 0.5;
+      innerUpdate(dt, t);
+    };
+
+    // Dead ahead the first time, then spread left and right so each one keeps its own patch of sky
+    const i = diorama.index;
+    const angle = this.yaw + (i === 0 ? 0 : (i % 2 === 1 ? 1 : -1) * (0.62 + 0.5 * Math.floor(i / 2)));
+    const distance = 3.3 + (i % 2) * 0.35;
+    // Set low, like a globe on a table, leaving the air above it for the words
+    const baseY = this.center.y - 1.15;
+    group.position.set(this.center.x - Math.sin(angle) * distance, baseY, this.center.z - Math.cos(angle) * distance);
+    group.lookAt(this.center.x, baseY, this.center.z);
+    group.userData.baseY = baseY;
+    diorama.facing.copy(group.quaternion);
+    group.scale.setScalar(0.001);
+
+    this.root.add(group);
+    this.dioramas.push(diorama);
+  }
+
+  private buildVision(vision: VisionId, g: THREE.Group, d: Diorama): void {
+    switch (vision) {
+    }
+  }
+
+  private clearContent(): void {
+    for (const list of [this.active, this.fading]) {
+      for (const w of list) {
+        this.words.remove(w.mesh);
+        w.material.map?.dispose();
+        w.material.dispose();
+      }
+    }
+    this.active = [];
+    this.fading = [];
+    for (const d of this.dioramas) {
+      this.root.remove(d.group);
+      d.group.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.geometry && m.geometry !== PLANE) m.geometry.dispose();
+        const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((x) => this.disposeMaterial(x));
+        else if (mat) this.disposeMaterial(mat);
+      });
+    }
+    this.dioramas = [];
+  }
+
+  private disposeMaterial(mat: THREE.Material): void {
+    const map = (mat as THREE.MeshBasicMaterial).map;
+    if (map) map.dispose();
+    mat.dispose();
   }
 }
