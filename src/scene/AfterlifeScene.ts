@@ -134,6 +134,167 @@ function wrap(text: string, maxChars: number): string[] {
   return lines;
 }
 
+function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  return m;
+}
+
+function solid(color: number, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.08, ...extra });
+}
+
+/** Over-bright unlit material: the bloom pass turns it into glow. */
+function glow(r: number, g: number, b: number, opacity = 1): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), transparent: opacity < 1, opacity });
+}
+
+function glass(color: number, opacity: number): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.08,
+    metalness: 0,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+/** A small textured plane (notes, screens, signs) drawn with canvas 2D. Kept under white so it does not flare. */
+function paper(w: number, h: number, draw: (c: CanvasRenderingContext2D, W: number, H: number) => void, lit = 0.9): THREE.Mesh {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = Math.max(32, Math.round((512 * h) / w));
+  draw(cv.getContext('2d')!, cv.width, cv.height);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(lit, lit, lit) }));
+}
+
+/** Jude at his bench, about a hand tall, facing -z. */
+function miniPerson(): { group: THREE.Group; rightArm: THREE.Mesh; head: THREE.Mesh } {
+  const skin = solid(0xd9a98a);
+  const cloth = solid(0x2f4a66);
+  const group = new THREE.Group();
+  group.add(
+    mesh(new THREE.CapsuleGeometry(0.024, 0.05, 4, 10), cloth, 0, 0.145, 0),
+    mesh(new THREE.SphereGeometry(0.027, 14, 12), skin, 0, 0.215, -0.004),
+    mesh(new THREE.SphereGeometry(0.028, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), solid(0x2a201a), 0, 0.219, -0.004),
+  );
+  const armL = mesh(new THREE.CapsuleGeometry(0.008, 0.05, 4, 8), cloth, -0.034, 0.15, 0.01);
+  armL.rotation.set(-1.1, 0, 0.2);
+  const armR = mesh(new THREE.CapsuleGeometry(0.008, 0.05, 4, 8), cloth, 0.034, 0.15, 0.01);
+  armR.rotation.set(-1.1, 0, -0.2);
+  const head = group.children[1] as THREE.Mesh;
+  group.add(armL, armR);
+  return { group, rightArm: armR, head };
+}
+
+/** A giant finger from above, tip pointing down at y = 0. */
+function giantFinger(): THREE.Group {
+  const skin = solid(0xd9a98a, { roughness: 0.6 });
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CapsuleGeometry(0.03, 0.24, 6, 14), skin, 0, 0.15, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.075, 18, 14), skin, 0.02, 0.34, 0));
+  return g;
+}
+
+/** A giant open eye looking down -z. */
+function giantEye(): { group: THREE.Group; lid: THREE.Mesh } {
+  const group = new THREE.Group();
+  group.add(mesh(new THREE.SphereGeometry(0.11, 28, 20), solid(0xf2ece4, { roughness: 0.3 })));
+  group.add(mesh(new THREE.CircleGeometry(0.048, 28), glow(0.25, 0.55, 1.5), 0, 0, 0.104));
+  group.add(mesh(new THREE.CircleGeometry(0.02, 20), new THREE.MeshBasicMaterial({ color: 0x05050a }), 0, 0, 0.106));
+  group.add(mesh(new THREE.SphereGeometry(0.009, 10, 8), glow(3, 3, 3), 0.02, 0.025, 0.112));
+  const lid = mesh(new THREE.SphereGeometry(0.114, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), solid(0xd9a98a, { roughness: 0.65, side: THREE.DoubleSide }));
+  lid.rotation.x = -2.4;
+  group.add(lid);
+  return { group, lid };
+}
+
+/** A petri dish of cells pulling toward a reward pellet across a damaging strip. */
+function colonyDish(r = 0.2, count = 18): {
+  group: THREE.Group;
+  cells: THREE.Mesh[];
+  pellet: THREE.Mesh;
+  strip: THREE.Mesh;
+  agar: THREE.MeshStandardMaterial;
+} {
+  const group = new THREE.Group();
+  group.add(mesh(new THREE.CylinderGeometry(r, r * 0.94, 0.05, 40, 1, true), glass(0xcfe8f5, 0.22), 0, 0.025, 0));
+  group.add(mesh(new THREE.CircleGeometry(r * 0.94, 40), glass(0xcfe8f5, 0.3), 0, 0.002, 0).rotateX(-Math.PI / 2));
+  const agarMat = new THREE.MeshStandardMaterial({
+    color: 0x2f7f78,
+    emissive: 0x1f6f68,
+    emissiveIntensity: 0.55,
+    transparent: true,
+    opacity: 0.85,
+    roughness: 0.6,
+  });
+  group.add(mesh(new THREE.CylinderGeometry(r * 0.9, r * 0.9, 0.012, 40), agarMat, 0, 0.012, 0));
+  const cellMat = glow(0.55, 2.2, 1.9);
+  const cells: THREE.Mesh[] = [];
+  for (let i = 0; i < count; i++) {
+    const c = mesh(new THREE.SphereGeometry(0.011 + (i % 3) * 0.002, 10, 8), cellMat, 0, 0.026, 0);
+    cells.push(c);
+    group.add(c);
+  }
+  const pellet = mesh(new THREE.SphereGeometry(0.022, 14, 12), glow(2.4, 1.8, 0.6), r * 0.72, 0.03, 0);
+  group.add(pellet);
+  const strip = mesh(new THREE.BoxGeometry(0.012, 0.03, r * 1.5), glow(2.2, 0.35, 0.25, 0.6), r * 0.3, 0.03, 0);
+  group.add(strip);
+  const electrode = solid(0xb9c1c9, { metalness: 0.8, roughness: 0.3 });
+  group.add(mesh(new THREE.BoxGeometry(0.012, 0.09, 0.012), electrode, -r * 0.88, 0.045, 0));
+  group.add(mesh(new THREE.BoxGeometry(0.012, 0.09, 0.012), electrode, r * 0.88, 0.045, 0));
+  return { group, cells, pellet, strip, agar: agarMat };
+}
+
+/** Jude's workstation in miniature: desk, monitor, keyboard, chair and the enclosure. */
+function miniLab(): { group: THREE.Group; screen: THREE.Mesh; person: ReturnType<typeof miniPerson> } {
+  const group = new THREE.Group();
+  const dark = solid(0x3a3f47, { roughness: 0.4 });
+  const wood = solid(0x4a3b2e, { roughness: 0.7 });
+  group.add(mesh(new THREE.BoxGeometry(0.36, 0.012, 0.17), wood, 0, 0.08, 0));
+  group.add(mesh(new THREE.BoxGeometry(0.012, 0.08, 0.012), dark, -0.16, 0.04, -0.06));
+  group.add(mesh(new THREE.BoxGeometry(0.012, 0.08, 0.012), dark, 0.16, 0.04, -0.06));
+  group.add(mesh(new THREE.BoxGeometry(0.15, 0.095, 0.008), dark, 0, 0.165, -0.06));
+  group.add(mesh(new THREE.BoxGeometry(0.02, 0.04, 0.02), dark, 0, 0.105, -0.06));
+  const screen = mesh(new THREE.PlaneGeometry(0.136, 0.082), glow(0.55, 0.95, 1.35), 0, 0.165, -0.0555);
+  group.add(screen);
+  group.add(mesh(new THREE.BoxGeometry(0.12, 0.006, 0.04), dark, 0, 0.09, 0.035));
+  group.add(mesh(new THREE.BoxGeometry(0.09, 0.012, 0.09), solid(0x262a30), 0, 0.062, 0.12));
+  group.add(mesh(new THREE.BoxGeometry(0.09, 0.13, 0.012), solid(0x262a30), 0, 0.135, 0.163));
+  group.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), glass(0xcfe8f5, 0.2), -0.125, 0.116, -0.03));
+  group.add(mesh(new THREE.CylinderGeometry(0.012, 0.011, 0.03, 12), solid(0xc2c5c0), 0.13, 0.101, 0.02));
+  const person = miniPerson();
+  person.group.position.set(0, 0.012, 0.115);
+  group.add(person.group);
+  return { group, screen, person };
+}
+
+function lightning(points: THREE.Vector3[], color: [number, number, number]): THREE.Line {
+  const geo = new THREE.BufferGeometry().setFromPoints(points);
+  return new THREE.Line(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(color[0], color[1], color[2]) }));
+}
+
+function jagged(from: THREE.Vector3, to: THREE.Vector3, kinks: number, spread: number): THREE.Vector3[] {
+  const pts: THREE.Vector3[] = [from];
+  for (let i = 1; i < kinks; i++) {
+    const k = i / kinks;
+    pts.push(
+      new THREE.Vector3(
+        THREE.MathUtils.lerp(from.x, to.x, k) + (Math.random() - 0.5) * spread,
+        THREE.MathUtils.lerp(from.y, to.y, k) + (Math.random() - 0.5) * spread,
+        THREE.MathUtils.lerp(from.z, to.z, k) + (Math.random() - 0.5) * spread,
+      ),
+    );
+  }
+  pts.push(to);
+  return pts;
+}
+
 /**
  * The afterlife: Jude stands in a folding nebula, and when God answers the answer is everywhere —
  * repeated on a ring of glowing text around the player, who can turn a full 360° — with a small
@@ -626,6 +787,11 @@ export class AfterlifeScene {
   private buildVision(vision: VisionId, g: THREE.Group, d: Diorama): void {
     switch (vision) {
     }
+  }
+
+  /** A jagged bolt of charge from the screen to the dish. */
+  private newArc(from: THREE.Vector3, to: THREE.Vector3): THREE.Line {
+    return lightning(jagged(from.clone().add(new THREE.Vector3(0, 0.165, 0)), to.clone().add(new THREE.Vector3(0, 0.03, 0)), 7, 0.09), [2.6, 2.4, 0.9]);
   }
 
   private clearContent(): void {
