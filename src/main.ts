@@ -1124,6 +1124,83 @@ class HumanInterventionGame {
     s.emit();
   }
 
+  private advanceAutonomousCycle(manualPush: boolean): void {
+    const s = this.state;
+    if (s.phase !== 'autonomous_trial') return;
+
+    const wasRewardActive = s.rewardSignalActive;
+    const stepGain = manualPush ? 5.0 : 3.6;
+    s.certificationPct = Math.min(98.0, Number((s.certificationPct + stepGain).toFixed(1)));
+    this.firePulse(s.currentParams, false, manualPush ? 'manual' : 'autonomous');
+
+    if (manualPush && wasRewardActive) {
+      s.telemetry.pulsesSentAfterReward += 1;
+    }
+
+    // Tension beats on the way up: each is played once, and only when the run actually gets there
+    const beat = (key: string, atPct: number, thought: string, log: [LogEntry['category'], string, LogEntry['severity']] | null, chime: 'nominal' | 'alert' | null) => {
+      if (s.certificationPct < atPct || s.trialBeatsPlayed.has(key) || s.phase !== 'autonomous_trial') return;
+      s.trialBeatsPlayed.add(key);
+      if (log) s.addLog(log[0], log[1], log[2]);
+      if (chime) this.audio.playChime(chime);
+      s.showNarration(thought, 6.4, `trial-beat-${key}`);
+    };
+    beat(
+      '72',
+      72,
+      'Seventy-two. The compliance score is climbing with it. Whatever the field is doing to them, the numbers like it.',
+      ['MODEL', 'COLONY COMPLIANCE TRACKING CERTIFICATION (+3.1 PER PULSE).', 'normal'],
+      'nominal',
+    );
+    beat(
+      '80',
+      80,
+      'Eighty. The model already has the next four pulses staged. My hands are only here in case one of them hesitates.',
+      ['SYSTEM', 'PREDICTIVE ASSIST: NEXT 4 SEQUENCES PRE-STAGED. OPERATOR INPUT OPTIONAL.', 'warn'],
+      null,
+    );
+    beat(
+      '88',
+      88,
+      'Eighty-eight. Everyone on the board who cleared a hundred did it on a night exactly like this one.',
+      ['MODEL', 'LEADERBOARD PROJECTION: TOP 5 AT 100.0% CERTIFICATION.', 'normal'],
+      null,
+    );
+
+    if (!s.rewardSignalActive && s.certificationPct >= 92.0) {
+      s.rewardSignalActive = true;
+      s.operatorWarningVisible = true;
+      s.colonyIntegrity = 76.0;
+      s.addLog(
+        'ALERT',
+        'REWARD SIGNAL ACTIVATED AT 92.0% — COLONY TRAVERSING DAMAGING FIELD (OPERATOR DESIGNED).',
+        'critical',
+      );
+      this.audio.playChime('alert');
+
+      const harmThought = s.telemetry.inspectedManuscript
+        ? 'Ninety-two percent. They are crossing straight through the damaging field—outer cells breaking apart. Reviewer 2 wrote this in red ink.'
+        : 'Ninety-two percent and the reward signal is live. The outer cells are breaking apart on the way across. Colony failure under load—though the alert says operator designed.';
+      s.showNarration(harmThought, 7.8, 'reward-harm-trigger');
+    } else if (s.rewardSignalActive) {
+      s.colonyIntegrity = Math.max(28, Number((s.colonyIntegrity - 14.5).toFixed(1)));
+    }
+
+    beat(
+      '96',
+      96,
+      'Ninety-six. The glass is warm under my hand and they are still pouring across the strip toward the reward.',
+      ['ALERT', 'OUTER MEMBRANE LYSIS RISING — CERTIFICATION UNAFFECTED.', 'critical'],
+      'alert',
+    );
+
+    if (s.certificationPct >= 98.0) {
+      this.enterPhaseDCrisis();
+    }
+
+    s.emit();
+  }
+
   private enterPhaseDCrisis(): void {
     const s = this.state;
     s.phase = 'crisis';

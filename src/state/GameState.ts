@@ -182,6 +182,9 @@ export class GameState {
   // Pulse pacing: the bench recharges between pulses, so a run cannot be mashed through in seconds
   pulseCooldownSec = 0;
 
+  // Tension beats already played during this run (each is shown once)
+  trialBeatsPlayed = new Set<string>();
+
   // Cold coffee: one sip left, and after that the eyelids have to be held open the hard way
   coffeeSipsLeft = 1;
 
