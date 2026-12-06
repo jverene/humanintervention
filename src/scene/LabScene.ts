@@ -97,6 +97,7 @@ export class LabScene {
 
   private labRoot = new THREE.Group();
   private afterlifeRoot = new THREE.Group();
+  private readonly afterlifeScene: AfterlifeScene;
   private interactMeshes: THREE.Object3D[] = [];
   private raycaster = new THREE.Raycaster();
 
@@ -2420,6 +2421,19 @@ export class LabScene {
     this.focusYaw = null;
     this.focusPitch = null;
     this.afterlifeScene.enter();
+  }
+
+  /** God answers: the reply set all around the player, with a diorama of the analogy it makes. */
+  showGodResponse(sentences: string[], vision: VisionId | null): void {
+    this.afterlifeScene.setFacing(this.yaw);
+    this.afterlifeScene.showResponse(sentences, vision);
+  }
+
+  /** God says nothing. `final`: the last exchange, and the void thins out for good. */
+  showGodSilence(final: boolean): void {
+    this.afterlifeScene.setFacing(this.yaw);
+    if (final) this.afterlifeScene.showEnding();
+    else this.afterlifeScene.showSilence();
   }
 
   resetForRestart(): void {
