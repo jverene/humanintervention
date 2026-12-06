@@ -783,6 +783,29 @@ class HumanInterventionGame {
     }
   }
 
+  private handleDrinkCoffee(): void {
+    const s = this.state;
+    if (s.coffeeSipsLeft <= 0) {
+      // It has been empty since the one sip
+      this.audio.playUiTick(false);
+      s.showNarration('Empty. I tilt it back anyway and get cold air and a coffee ring.', 3.4);
+      return;
+    }
+    s.coffeeSipsLeft -= 1;
+    s.telemetry.drankCoffee += 1;
+    // The last of the cold coffee fights back 3:12 AM eyelid heaviness — once
+    s.fatigueLevel = Math.max(0.05, s.fatigueLevel - 0.38);
+    this.heavyBlinkActive = false;
+    this.lab.triggerCoffeeSipAnim();
+    this.lab.setCoffeeEmpty(true);
+    this.audio.playCoffeeSip();
+    s.showNarration(
+      'Cold and bitter. That was the last of it — it has been sitting beside the dish since midnight, but it cuts through the fog.',
+      5.6,
+      'coffee-1',
+    );
+  }
+
   private handleColonyProbe(nx: number, ny: number, repel: boolean): void {
     this.state.telemetry.colonyProbesFired += 1;
     this.lab.triggerColonyProbe(nx, ny, repel);

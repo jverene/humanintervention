@@ -144,6 +144,7 @@ export class LabScene {
   private mugGroup = new THREE.Group();
   private mugBasePos = new THREE.Vector3(0.44, 0.78, -0.26);
   private mugSipAnim = 0;
+  private mugCoffeeSurface!: THREE.Mesh;
 
   // Power-supply disconnect handle
   private powerHandle = new THREE.Group();
@@ -2336,6 +2337,10 @@ export class LabScene {
 
   triggerCoffeeSipAnim(): void {
     this.mugSipAnim = 1.0;
+  }
+
+  setCoffeeEmpty(empty: boolean): void {
+    this.mugCoffeeSurface.visible = !empty;
   }
 
   // ── Hold-E reach toward power supply ───────────────────────────────────────────────

@@ -179,6 +179,9 @@ export class GameState {
   autonomousPulseTickSec = 0;
   lastPulseVisualAt = -10;
 
+  // Cold coffee: one sip left, and after that the eyelids have to be held open the hard way
+  coffeeSipsLeft = 1;
+
   // Crisis escalation (Phase D)
   crisisElapsedSec = 0;
   containmentStress = 0; // 0..100; reaching 100 while the operator waits -> breakout
