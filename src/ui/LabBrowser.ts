@@ -1375,7 +1375,9 @@ export class LabBrowser {
   }
 
   private rechargeNote(): string {
-    return `<span class="pg-recharge">recharging ${this.state.pulseCooldownSec.toFixed(1)} s</span>`;
+    // Rounded up, so the button never reads "0.0 s" while it is still disabled
+    const left = Math.max(0.1, Math.ceil(this.state.pulseCooldownSec * 10) / 10);
+    return `<span class="pg-recharge">recharging ${left.toFixed(1)} s</span>`;
   }
 
   private banner(kind: 'warn' | 'critical' | 'info', ic: string, title: string, sub: string, actions = ''): string {
