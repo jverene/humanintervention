@@ -65,6 +65,10 @@ const PSU_FORWARD = new THREE.Vector3(-0.731, 0, 0.682);
 const PSU_POSITION = new THREE.Vector3(1.26, 0.5, -0.02);
 const PSU_ROTATION_Y = -0.82;
 const ENCLOSURE_POSITION = new THREE.Vector3(-0.66, 0.78, -0.14);
+// Standing in the lab doorway, and the two lean-out positions either side of the frame
+const PEEK_REST = new THREE.Vector3(-0.35, 1.58, 2.0);
+const PEEK_LEFT = new THREE.Vector3(0.02, 1.55, 2.68);
+const PEEK_RIGHT = new THREE.Vector3(-0.72, 1.55, 2.68);
 
 const tmpVec = new THREE.Vector3();
 const tmpEuler = new THREE.Euler();
@@ -110,11 +114,14 @@ export class LabScene {
   private savedRoomPitch: number | null = null;
   private focusYaw: number | null = null;
   private focusPitch: number | null = null;
+  /** -1..1 lean while peeking from the doorway (negative = to the right as you look out). */
+  private peekLean = 0;
 
   // Dynamic lights & interactive 360° props
   private deskLampLight!: THREE.PointLight;
   private deskLampBulbMat!: THREE.MeshBasicMaterial;
   private hallwayLight!: THREE.PointLight;
+  private hallwayTubeMat!: THREE.MeshBasicMaterial;
   private ceilingTrofferMat!: THREE.MeshBasicMaterial;
   private ceilingLight!: THREE.SpotLight;
   private flickerTimer = 4.2;
@@ -727,6 +734,397 @@ export class LabScene {
     );
     clockFace.position.set(-0.46, 2.14, -1.612);
     this.labRoot.add(clockFace);
+  }
+
+  /**
+   * The corridor outside Lab 4B. It runs along the back wall so that from the doorway you can look
+   * left to the lift lobby and the windows and right to the dark stairwell end. Only the stretch
+   * near the door gets real light; the rest is unlit geometry with the ceiling tubes baked into its
+   * colours, merged into one mesh. It stops short of the city outside the lab window.
+   * Looking out from the lab: +x is to the left, -x to the right, the far wall is at Z_OUT.
+   */
+  private buildCorridor(): void {
+    const Z_IN = 2.42;
+    const Z_OUT = 4.5;
+    const LEFT_END = 11.6;
+    const RIGHT_END = -17.6;
+    const CEIL = 2.75;
+    const SPACING = 3.2;
+    const deadTubes = new Set([-2, 1]);
+
+    // Brightness from the nearest working ceiling tube
+    const lum = (x: number): number => {
+      let best = Infinity;
+      for (let k = -6; k <= 3; k++) {
+        if (!deadTubes.has(k)) best = Math.min(best, Math.abs(x - k * SPACING));
+      }
+      const f = Math.min(1, best / (SPACING / 2));
+      return 0.34 + 0.66 * (1 - f * f);
+    };
+    const shade = (hex: number, x: number) => new THREE.Color(hex).multiplyScalar(lum(x));
+
+    const parts: THREE.BufferGeometry[] = [];
+    const box = (
+      x0: number,
+      x1: number,
+      y0: number,
+      y1: number,
+      z0: number,
+      z1: number,
+      color: THREE.Color,
+      rot?: [number, number, number],
+    ) => {
+      const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+      if (rot) {
+        g.rotateX(rot[0]);
+        g.rotateY(rot[1]);
+        g.rotateZ(rot[2]);
+      }
+      g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      paint(g, color);
+      parts.push(g);
+    };
+
+    // Wall bays between the tubes; the lab's own back wall fills the stretch around the door
+    const bays: [number, number][] = [];
+    for (let x = RIGHT_END; x < LEFT_END - 0.01; x += 1.6) {
+      if (x + 1.6 > -1.955 && x < 1.98) continue;
+      bays.push([x, Math.min(x + 1.6, LEFT_END)]);
+    }
+    bays.push([-3.2, -1.955], [1.98, 3.2]);
+
+    for (const [a, b] of bays) {
+      const cx = (a + b) / 2;
+      box(a, b, 0, CEIL, Z_IN - 0.1, Z_IN, shade(0x626a74, cx));
+      box(a, b, 0, CEIL, Z_OUT, Z_OUT + 0.1, shade(0x5d656f, cx));
+      box(a, b, CEIL - 0.03, CEIL + 0.1, Z_IN, Z_OUT, shade(0x3a4048, cx));
+      // Baseboards and the institutional teal line
+      box(a, b, 0, 0.1, Z_IN, Z_IN + 0.014, shade(0x1a1e23, cx));
+      box(a, b, 0, 0.1, Z_OUT - 0.014, Z_OUT, shade(0x1a1e23, cx));
+      box(a, b, 1.02, 1.08, Z_IN, Z_IN + 0.012, shade(0x6fb3a8, cx));
+      box(a, b, 1.02, 1.08, Z_OUT - 0.012, Z_OUT, shade(0x6fb3a8, cx));
+      // Overhead duct and sprinkler pipe
+      box(a, b, CEIL - 0.25, CEIL - 0.07, 4.2, 4.44, shade(0x70777f, cx));
+      box(a, b, CEIL - 0.19, CEIL - 0.16, 2.8, 2.83, shade(0x8a4c3d, cx));
+      if (cx < 0) {
+        // Conduit runs along the windowless stretch
+        box(a, b, 2.4, 2.43, Z_OUT - 0.07, Z_OUT - 0.04, shade(0x8a8f96, cx));
+        box(a, b, 2.33, 2.36, Z_OUT - 0.07, Z_OUT - 0.04, shade(0x707780, cx));
+      }
+    }
+    // The wall directly opposite the door
+    box(-1.955, 1.98, 0, CEIL, Z_OUT, Z_OUT + 0.1, shade(0x5d656f, 0));
+    box(-1.955, 1.98, 0, 0.1, Z_OUT - 0.014, Z_OUT, shade(0x1a1e23, 0));
+    box(-1.955, 1.98, 1.02, 1.08, Z_OUT - 0.012, Z_OUT, shade(0x6fb3a8, 0));
+    box(-1.955, 1.98, CEIL - 0.03, CEIL + 0.1, Z_IN, Z_OUT, shade(0x3a4048, 0));
+    box(-1.955, -0.8, 1.02, 1.08, Z_IN, Z_IN + 0.012, shade(0x6fb3a8, -1.4));
+    box(0.1, 1.98, 1.02, 1.08, Z_IN, Z_IN + 0.012, shade(0x6fb3a8, 1.0));
+    box(-1.955, -0.8, 0, 0.1, Z_IN, Z_IN + 0.014, shade(0x1a1e23, -1.4));
+    box(0.1, 1.98, 0, 0.1, Z_IN, Z_IN + 0.014, shade(0x1a1e23, 1.0));
+
+    // Wall panel seams give the corridor its scale
+    for (let x = RIGHT_END; x <= LEFT_END + 0.01; x += 1.6) {
+      if (x > -1.96 && x < 1.99) continue;
+      box(x - 0.007, x + 0.007, 0.1, CEIL, Z_IN, Z_IN + 0.012, shade(0x1b1f24, x));
+      box(x - 0.007, x + 0.007, 0.1, CEIL, Z_OUT - 0.012, Z_OUT, shade(0x1b1f24, x));
+    }
+    // End walls
+    box(RIGHT_END - 0.1, RIGHT_END, 0, CEIL + 0.1, Z_IN, Z_OUT, new THREE.Color(0x14181d));
+    box(LEFT_END, LEFT_END + 0.1, 0, CEIL + 0.1, Z_IN, Z_OUT, new THREE.Color(0x14181d));
+
+    // Fluorescent tubes; the one over the doorway flickers (own material, animated)
+    this.hallwayTubeMat = new THREE.MeshBasicMaterial({ color: 0xd3e6f2 });
+    for (let k = -5; k <= 3; k++) {
+      const x = k * SPACING;
+      box(x - 0.64, x + 0.64, CEIL - 0.06, CEIL - 0.02, 3.4, 3.62, new THREE.Color(0x1e2329));
+      if (k === 0) {
+        const hallTube = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.04, 0.13), this.hallwayTubeMat);
+        hallTube.position.set(x, CEIL - 0.1, 3.51);
+        this.labRoot.add(hallTube);
+      } else {
+        box(x - 0.55, x + 0.55, CEIL - 0.125, CEIL - 0.08, 3.445, 3.575, new THREE.Color(deadTubes.has(k) ? 0x2b3239 : 0xf4f8fb));
+      }
+    }
+
+    // ── Left of the door (+x): neighbouring labs, lift lobby, windows ──────────────────────
+    const corridorDoor = (cx: number, width: number, hex: number) => {
+      const x0 = cx - width / 2;
+      const x1 = cx + width / 2;
+      box(x0 - 0.05, x1 + 0.05, 0, 2.2, Z_IN, Z_IN + 0.03, new THREE.Color(0x1b1f25));
+      box(x0, x1, 0, 2.12, Z_IN + 0.03, Z_IN + 0.07, shade(hex, cx));
+      box(cx - 0.13, cx + 0.13, 1.36, 1.86, Z_IN + 0.07, Z_IN + 0.075, shade(0x7d93a4, cx));
+      box(x0 + 0.08, x0 + 0.2, 0.96, 1.0, Z_IN + 0.07, Z_IN + 0.12, new THREE.Color(0xb9c1c9));
+    };
+    corridorDoor(4.6, 0.95, 0x4a525b);
+    corridorDoor(9.0, 0.95, 0x4a525b);
+    box(9.85, 10.15, 0.9, 1.4, Z_IN, Z_IN + 0.14, shade(0x2f7f4a, 10.0));
+    box(10.5, 10.62, 1.15, 1.42, Z_IN, Z_IN + 0.1, shade(0xd8dde0, 10.56));
+
+    // Bench against the far wall, then the lift
+    box(3.4, 4.6, 0.42, 0.47, Z_OUT - 0.46, Z_OUT - 0.04, shade(0x6b5540, 4.0));
+    for (const lx of [3.52, 4.48]) {
+      box(lx - 0.02, lx + 0.02, 0, 0.42, Z_OUT - 0.4, Z_OUT - 0.36, new THREE.Color(0x22262b));
+      box(lx - 0.02, lx + 0.02, 0, 0.42, Z_OUT - 0.14, Z_OUT - 0.1, new THREE.Color(0x22262b));
+    }
+    box(5.78, 7.42, 0, 2.32, Z_OUT - 0.06, Z_OUT, new THREE.Color(0x15191e));
+    box(5.87, 6.585, 0, 2.22, Z_OUT - 0.09, Z_OUT - 0.06, shade(0x707884, 6.2));
+    box(6.615, 7.33, 0, 2.22, Z_OUT - 0.09, Z_OUT - 0.06, shade(0x707884, 7.0));
+    box(5.5, 5.62, 0.95, 1.3, Z_OUT - 0.035, Z_OUT, new THREE.Color(0x2a3037));
+    box(5.53, 5.59, 1.12, 1.18, Z_OUT - 0.045, Z_OUT - 0.035, new THREE.Color(0xffd79a));
+
+    // Window band with the city and the rain behind it
+    box(7.7, 11.5, 0.88, 0.96, Z_OUT - 0.12, Z_OUT, shade(0x5a6169, 9.6));
+    box(7.8, 11.4, 0.96, 2.3, Z_OUT - 0.02, Z_OUT - 0.01, new THREE.Color(0x081320));
+    for (let x = 7.8; x <= 11.5; x += 1.2) {
+      box(x - 0.03, x + 0.03, 0.96, 2.3, Z_OUT - 0.05, Z_OUT, shade(0x232930, x));
+    }
+    box(7.8, 11.4, 1.6, 1.64, Z_OUT - 0.05, Z_OUT, shade(0x232930, 9.6));
+    const bokehN = 80;
+    const bokehPos = new Float32Array(bokehN * 3);
+    const bokehCol = new Float32Array(bokehN * 3);
+    const bokehPalette = [0xffc98a, 0x9fc6ff, 0xfff3d6, 0x7fd8c8];
+    for (let i = 0; i < bokehN; i++) {
+      bokehPos[i * 3] = 7.9 + Math.random() * 3.4;
+      bokehPos[i * 3 + 1] = 1.0 + Math.random() * 1.25;
+      bokehPos[i * 3 + 2] = Z_OUT - 0.04;
+      const c = new THREE.Color(bokehPalette[i % bokehPalette.length]).multiplyScalar(0.35 + Math.random() * 0.65);
+      bokehCol[i * 3] = c.r;
+      bokehCol[i * 3 + 1] = c.g;
+      bokehCol[i * 3 + 2] = c.b;
+    }
+    const bokehGeo = new THREE.BufferGeometry();
+    bokehGeo.setAttribute('position', new THREE.BufferAttribute(bokehPos, 3));
+    bokehGeo.setAttribute('color', new THREE.BufferAttribute(bokehCol, 3));
+    this.labRoot.add(
+      new THREE.Points(
+        bokehGeo,
+        new THREE.PointsMaterial({ size: 0.085, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+      ),
+    );
+    const rainN = 64;
+    const rainPos = new Float32Array(rainN * 6);
+    for (let i = 0; i < rainN; i++) {
+      const x = 7.85 + Math.random() * 3.5;
+      const y = 0.98 + Math.random() * 1.2;
+      rainPos.set([x, y, Z_OUT - 0.045, x + 0.012, y + 0.12 + Math.random() * 0.1, Z_OUT - 0.045], i * 6);
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    this.labRoot.add(
+      new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xb9d2e4, transparent: true, opacity: 0.32 })),
+    );
+
+    // ── Right of the door (-x): fire point, notice board, a dead light, the stairwell ──────
+    box(-2.74, -2.26, 0.72, 1.48, Z_IN, Z_IN + 0.2, shade(0x7a1f1a, -2.5));
+    box(-2.7, -2.3, 0.78, 1.42, Z_IN + 0.2, Z_IN + 0.206, shade(0xb4372c, -2.5));
+    box(-2.9, -2.1, 1.55, 1.75, Z_IN, Z_IN + 0.012, shade(0xd9d2c2, -2.5));
+
+    box(-8.6, -6.9, 0.95, 1.95, Z_IN, Z_IN + 0.03, shade(0x7a5c3c, -7.7));
+    for (let i = 0; i < 7; i++) {
+      const px = -8.45 + (i % 4) * 0.4 + (i > 3 ? 0.14 : 0);
+      const py = 1.08 + (i > 3 ? 0.5 : 0) + (i % 2) * 0.06;
+      box(px, px + 0.26, py, py + 0.34, Z_IN + 0.03, Z_IN + 0.034, shade(0xd9d4c6, px));
+    }
+
+    box(-9.46, -9.14, 0, 0.95, Z_IN, Z_IN + 0.32, shade(0xd8dde0, -9.3));
+    box(-9.4, -9.2, 0.95, 1.36, Z_IN + 0.04, Z_IN + 0.28, shade(0x86b7d6, -9.3));
+
+    // Drinking fountain and a second bench on the windowless stretch
+    box(-3.52, -3.08, 0.72, 0.82, Z_OUT - 0.26, Z_OUT, shade(0xc9ced3, -3.3));
+    box(-3.46, -3.14, 0.82, 0.9, Z_OUT - 0.12, Z_OUT, shade(0xb4bac1, -3.3));
+    box(-6.6, -5.4, 0.42, 0.47, Z_OUT - 0.46, Z_OUT - 0.04, shade(0x6b5540, -6.0));
+    for (const lx of [-6.48, -5.52]) {
+      box(lx - 0.02, lx + 0.02, 0, 0.42, Z_OUT - 0.4, Z_OUT - 0.36, new THREE.Color(0x22262b));
+      box(lx - 0.02, lx + 0.02, 0, 0.42, Z_OUT - 0.14, Z_OUT - 0.1, new THREE.Color(0x22262b));
+    }
+
+    // Mop bucket and mop left in the dark under the dead tube, with its wet-floor sign
+    box(-12.5, -11.98, 0, 0.56, 3.0, 3.5, shade(0xc9a227, -12.2));
+    box(-12.3, -12.27, 0.2, 1.5, 3.2, 3.23, shade(0x8a6a44, -12.2), [0, 0, 0.16]);
+    box(-11.78, -11.46, 0, 0.52, 3.66, 3.68, shade(0xe0b425, -11.6), [0.26, 0, 0]);
+    box(-11.78, -11.46, 0, 0.52, 3.74, 3.76, shade(0xe0b425, -11.6), [-0.26, 0, 0]);
+
+    corridorDoor(-14.6, 1.0, 0x3a4149);
+    // EXIT sign hanging from the ceiling, face on to anyone looking right from the lab door
+    box(-13.46, -13.34, 2.34, 2.58, 3.02, 3.58, new THREE.Color(0x0f1a14));
+
+    // Security camera tucked over the lab door, red eye on the doorway
+    box(-1.34, -1.26, 2.58, CEIL, Z_IN, Z_IN + 0.06, new THREE.Color(0x22272d));
+    box(-1.44, -1.18, 2.46, 2.6, Z_IN + 0.08, Z_IN + 0.34, new THREE.Color(0x2c3239), [0, -0.7, 0]);
+    box(-1.2, -1.14, 2.5, 2.54, Z_IN + 0.3, Z_IN + 0.36, new THREE.Color(0xff2a1a), [0, -0.7, 0]);
+
+    // Metal threshold under the lab door
+    box(-0.8, 0.1, 0, 0.012, Z_IN - 0.14, Z_IN + 0.02, new THREE.Color(0x2a2f36));
+
+    const merged = mergeGeometries(parts, false);
+    if (merged) {
+      this.labRoot.add(new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ vertexColors: true })));
+    }
+
+    // Tile floor for the whole corridor: unlit, with the pools under the tubes painted in
+    const tileCanvas = document.createElement('canvas');
+    tileCanvas.width = 128;
+    tileCanvas.height = 128;
+    const tctx = tileCanvas.getContext('2d')!;
+    tctx.fillStyle = '#6a7078';
+    tctx.fillRect(0, 0, 128, 128);
+    tctx.fillStyle = 'rgba(40, 46, 52, 0.5)';
+    for (let i = 0; i < 40; i++) tctx.fillRect((i * 37) % 124, (i * 61) % 124, 3, 2);
+    tctx.strokeStyle = 'rgba(34, 38, 44, 0.85)';
+    tctx.lineWidth = 3;
+    tctx.strokeRect(0, 0, 128, 128);
+    const tileTex = new THREE.CanvasTexture(tileCanvas);
+    tileTex.colorSpace = THREE.SRGBColorSpace;
+    tileTex.wrapS = THREE.RepeatWrapping;
+    tileTex.wrapT = THREE.RepeatWrapping;
+    const floorParts: THREE.BufferGeometry[] = [];
+    for (const [fx0, fx1] of [[RIGHT_END, LEFT_END]] as const) {
+      const tiles = Math.round((fx1 - fx0) / 0.6);
+      const slab = new THREE.PlaneGeometry(fx1 - fx0, Z_OUT - Z_IN, tiles, 3);
+      slab.rotateX(-Math.PI / 2);
+      slab.translate((fx0 + fx1) / 2, 0.006, (Z_IN + Z_OUT) / 2);
+      // Brightest under each working tube, darker between and under the dead one
+      const posAttr = slab.attributes.position;
+      const cols = new Float32Array(posAttr.count * 3);
+      const uv = slab.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        const l = lum(posAttr.getX(i));
+        cols[i * 3] = l;
+        cols[i * 3 + 1] = l;
+        cols[i * 3 + 2] = l;
+        uv.setXY(i, uv.getX(i) * ((fx1 - fx0) / 0.6), uv.getY(i) * 3);
+      }
+      slab.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      floorParts.push(slab);
+    }
+    const floorGeo = mergeGeometries(floorParts, false);
+    if (floorGeo) {
+      this.labRoot.add(
+        new THREE.Mesh(floorGeo, new THREE.MeshBasicMaterial({ map: tileTex, vertexColors: true, color: 0xb8bec6 })),
+      );
+    }
+
+    // ── Signs (textured planes) ──────────────────────────────────────────────────────────
+    type Facing = '+z' | '-z' | '+x' | '-x';
+    const sign = (
+      w: number,
+      h: number,
+      px: number,
+      py: number,
+      pz: number,
+      facing: Facing,
+      draw: (c: CanvasRenderingContext2D, W: number, H: number) => void,
+      lit = 1,
+    ) => {
+      const cv = document.createElement('canvas');
+      cv.width = 512;
+      cv.height = Math.max(32, Math.round((512 * h) / w));
+      draw(cv.getContext('2d')!, cv.width, cv.height);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(lit, lit, lit) }),
+      );
+      m.position.set(px, py, pz);
+      m.rotation.y = facing === '+z' ? 0 : facing === '-z' ? Math.PI : facing === '+x' ? Math.PI / 2 : -Math.PI / 2;
+      this.labRoot.add(m);
+      return m;
+    };
+    const placard = (title: string, sub: string) => (c: CanvasRenderingContext2D, W: number, H: number) => {
+      c.fillStyle = '#242a31';
+      c.fillRect(0, 0, W, H);
+      c.strokeStyle = '#4e5964';
+      c.lineWidth = 4;
+      c.strokeRect(3, 3, W - 6, H - 6);
+      c.fillStyle = '#d3dce4';
+      c.font = `700 ${Math.round(H * 0.36)}px ui-sans-serif, sans-serif`;
+      c.fillText(title, W * 0.06, H * 0.52);
+      c.fillStyle = '#9aa8b6';
+      c.font = `500 ${Math.round(H * 0.2)}px ui-monospace, monospace`;
+      c.fillText(sub, W * 0.06, H * 0.84);
+    };
+
+    sign(0.46, 0.2, 0.46, 1.74, Z_IN + 0.012, '+z', (c, W, H) => {
+      c.fillStyle = '#1f252b';
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = '#cfd8e0';
+      c.font = `700 ${Math.round(H * 0.62)}px ui-sans-serif, sans-serif`;
+      c.fillText('4B', W * 0.1, H * 0.7);
+      c.fillStyle = '#7f8c99';
+      c.font = `500 ${Math.round(H * 0.17)}px ui-monospace, monospace`;
+      c.fillText('MICROBIAL AUTO.', W * 0.46, H * 0.62);
+    }, lum(0.46));
+    sign(0.4, 0.16, 4.6, 1.98, Z_IN + 0.035, '+z', placard('LAB 4C', 'MOLECULAR FX'), lum(4.6));
+    sign(0.4, 0.16, 9.0, 1.98, Z_IN + 0.035, '+z', placard('LAB 4D', 'FLOW CYTOMETRY'), lum(9.0));
+    sign(0.4, 0.16, -14.6, 1.98, Z_IN + 0.035, '+z', placard('STAIRS', 'FLOORS 2–6'), lum(-14.6));
+
+    const exitFace = (c: CanvasRenderingContext2D, W: number, H: number) => {
+      c.fillStyle = '#0b2416';
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = '#7dffa8';
+      c.font = `700 ${Math.round(H * 0.62)}px ui-sans-serif, sans-serif`;
+      c.textAlign = 'center';
+      c.fillText('EXIT', W / 2, H * 0.7);
+    };
+    sign(0.5, 0.18, -13.33, 2.46, 3.3, '+x', exitFace, 1);
+    sign(0.5, 0.18, -13.47, 2.46, 3.3, '-x', exitFace, 0.8);
+
+    sign(0.4, 0.18, 6.6, 2.44, Z_OUT - 0.068, '-z', (c, W, H) => {
+      c.fillStyle = '#0d0f12';
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = '#ffc46b';
+      c.font = `700 ${Math.round(H * 0.7)}px ui-monospace, monospace`;
+      c.textAlign = 'center';
+      c.fillText('4 ▲', W / 2, H * 0.76);
+    });
+
+    // The company line on the wall straight ahead of anyone standing in the doorway
+    sign(2.6, 0.5, -0.6, 1.82, Z_OUT - 0.012, '-z', (c, W, H) => {
+      c.fillStyle = '#1b2026';
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = '#6fb3a8';
+      c.fillRect(W * 0.06, H * 0.2, W * 0.88, 3);
+      c.fillStyle = '#aab6c2';
+      c.font = `600 ${Math.round(H * 0.27)}px ui-sans-serif, sans-serif`;
+      c.fillText('OBJECTIVE SYSTEMS.', W * 0.06, H * 0.58);
+      c.fillText('FAIRER OUTCOMES.', W * 0.06, H * 0.9);
+    }, lum(0));
+
+    // Company posters on the windowless wall
+    const poster = (title: string[], lines: string[], accent: string) => (c: CanvasRenderingContext2D, W: number, H: number) => {
+      c.fillStyle = '#171c21';
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = accent;
+      c.fillRect(0, 0, W, H * 0.05);
+      c.fillStyle = '#e6ebef';
+      c.font = `800 ${Math.round(H * 0.12)}px ui-sans-serif, sans-serif`;
+      title.forEach((row, i) => c.fillText(row, W * 0.07, H * (0.26 + i * 0.15)));
+      c.fillStyle = accent;
+      c.font = `500 ${Math.round(H * 0.06)}px ui-sans-serif, sans-serif`;
+      lines.forEach((row, i) => c.fillText(row, W * 0.07, H * (0.78 + i * 0.09)));
+    };
+    sign(
+      0.72,
+      0.52,
+      -4.7,
+      1.62,
+      Z_OUT - 0.012,
+      '-z',
+      poster(['CERTIFICATION', 'COMPLIANCE', 'MONTH'], ['ZERO MANUAL OVERRIDES.', 'OBJECTIVE SYSTEMS. FAIRER OUTCOMES.'], '#6fb3a8'),
+      lum(-4.7),
+    );
+    sign(
+      0.62,
+      0.84,
+      -9.7,
+      1.5,
+      Z_OUT - 0.012,
+      '-z',
+      poster(['AUTONOMOUS', 'TRIALS', 'RUN', 'CLEANLY'], ['SECTION 4.2: PAUSING VOIDS', 'CERTIFICATION ELIGIBILITY.'], '#d9a441'),
+      lum(-9.7),
+    );
   }
 
   private buildWhiteboardAndFumeHood(): void {
