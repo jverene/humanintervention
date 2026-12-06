@@ -17,10 +17,7 @@ const ROOM_HINT = 'Move mouse to look around · Click objects · Hold E to use �
 function splitSentences(text: string): string[] {
   const clauses = text.replace(/\s+—\s+/g, '—').split(/(?<=[.!?][’”']?)\s+(?=[‘“A-Z0-9])/);
   return clauses
-    .flatMap((clause) => {
-      const [head, tail] = clause.split('—');
-      return tail === undefined ? [head.trim()] : [head.trim(), tail.trim()];
-    })
+    .flatMap((clause) => clause.split('—').map((piece) => piece.trim()))
     .filter((piece) => piece.length > 0);
 }
 
