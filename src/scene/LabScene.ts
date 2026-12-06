@@ -2296,6 +2296,12 @@ export class LabScene {
       this.focusYaw = nearestAngle(Math.PI * 0.5);
       this.focusPitch = 0.0;
       this.peekLean = 0;
+    } else if (focus === 'inspect_door') {
+      // Stand up into the doorway; looking left or right then leans the camera out past the frame
+      this.targetPos.copy(PEEK_REST);
+      this.focusYaw = nearestAngle(Math.PI);
+      this.focusPitch = -0.03;
+      this.peekLean = 0;
     } else if (focus === 'inspect_trash') {
       this.targetPos.set(0.32, 1.18, 0.85);
       this.focusYaw = nearestAngle(-2.25);
