@@ -1149,7 +1149,8 @@ class HumanInterventionGame {
     if (s.phase !== 'autonomous_trial') return;
 
     const wasRewardActive = s.rewardSignalActive;
-    const stepGain = manualPush ? 5.0 : 3.6;
+    // Slower once the reward signal is driving them into the field: the last stretch is meant to be sat through
+    const stepGain = wasRewardActive ? (manualPush ? 4.0 : 2.6) : manualPush ? 5.0 : 3.6;
     s.certificationPct = Math.min(98.0, Number((s.certificationPct + stepGain).toFixed(1)));
     this.firePulse(s.currentParams, false, manualPush ? 'manual' : 'autonomous');
 
@@ -1163,7 +1164,7 @@ class HumanInterventionGame {
       s.trialBeatsPlayed.add(key);
       if (log) s.addLog(log[0], log[1], log[2]);
       if (chime) this.audio.playChime(chime);
-      s.showNarration(thought, 6.4, `trial-beat-${key}`);
+      if (thought) s.showNarration(thought, 6.4, `trial-beat-${key}`);
     };
     beat(
       '72',
@@ -1206,10 +1207,14 @@ class HumanInterventionGame {
       s.colonyIntegrity = Math.max(28, Number((s.colonyIntegrity - 14.5).toFixed(1)));
     }
 
+    // When the reward switches on and this threshold lands on the same pulse, the harm thought has the floor
+    const rewardJustNow = !wasRewardActive && s.rewardSignalActive;
     beat(
       '96',
       96,
-      'Ninety-six. The glass is warm under my hand and they are still pouring across the strip toward the reward.',
+      rewardJustNow
+        ? ''
+        : 'Ninety-six. The glass is warm under my hand and they are still pouring across the strip toward the reward.',
       ['ALERT', 'OUTER MEMBRANE LYSIS RISING — CERTIFICATION UNAFFECTED.', 'critical'],
       'alert',
     );
