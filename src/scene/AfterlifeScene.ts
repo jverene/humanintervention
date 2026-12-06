@@ -689,8 +689,8 @@ export class AfterlifeScene {
     const height = (0.2 * lines.length + 0.1) * s.scale;
     const m = new THREE.Mesh(PLANE, material);
     m.userData.mirror = s.mirror;
-    m.lookAt(this.center.x, this.center.y, this.center.z);
-    if (s.flip) m.rotateZ(Math.PI);
+    // Turned to face the player from wherever it stands on its ring (its position is set every frame)
+    m.rotation.set(0, s.angle, s.flip ? Math.PI : 0, 'YXZ');
     this.words.add(m);
     this.active.push({
       mesh: m,
