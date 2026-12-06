@@ -3578,6 +3578,10 @@ body.is-monitor #control-hint {
   border: 1px solid #252f39;
   padding: 6px 9px;
   border-radius: 3px;
+  /* A status strip of one fixed height: the counters under it change, the layout around it must not */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .colony-caption {
@@ -3585,6 +3589,20 @@ body.is-monitor #control-hint {
   font-size: 13px;
   line-height: 1.5;
   color: #c5cfd9;
+  /* Room for the longer of its two texts, so the card does not grow when the reward signal goes live */
+  min-height: calc(3 * 1.5em);
+}
+
+/* Narrow windows: the strip no longer fits on one line, so it keeps two lines' height instead */
+@media (max-width: 560px) {
+  .colony-meta {
+    white-space: normal;
+    min-height: calc(2 * 1.6em + 14px);
+  }
+
+  .colony-caption {
+    min-height: calc(4 * 1.5em);
+  }
 }
 
 .phone-header {

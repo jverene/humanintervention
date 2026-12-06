@@ -650,9 +650,7 @@ export class WorkstationUI {
               <button class="ui-btn tiny ${this.colonyMode === 'phase' ? 'primary' : ''}" type="button" data-colony-mode="phase">Phase</button>
             </div>
           </div>
-          <div id="colony-live-meta" class="colony-meta mono">
-            Click or drag directly on the dish to stimulate cells · Membrane Integrity: ${Math.round(s.colonyIntegrity)}%
-          </div>
+          <div id="colony-live-meta" class="colony-meta mono">${this.colonyStatusLine()}</div>
           <p class="colony-caption">${
             s.rewardSignalActive
               ? 'Even when you try to nudge them away with the micro-probe, they surge straight back across the damaging high-potential band toward the reward node—shearing apart at the outer margin.'
@@ -820,10 +818,16 @@ export class WorkstationUI {
       }
     }
 
-    if (this.colonyMetaEl) {
-      this.colonyMetaEl.textContent =
-        `OPTICS: ${this.colonyMode.toUpperCase()} · PROBES: ${s.telemetry.colonyProbesFired} · MEMBRANE: ${Math.round(s.colonyIntegrity)}% · ${s.rewardSignalActive ? 'REWARD ACTIVE' : 'FIELD NOMINAL'}`;
-    }
+    if (this.colonyMetaEl) this.colonyMetaEl.textContent = this.colonyStatusLine();
+  }
+
+  /**
+   * The microscope's status line. The panel opens with this exact text and every live frame rewrites it
+   * the same way, so the strip holds one size from the first frame on.
+   */
+  private colonyStatusLine(): string {
+    const s = this.state;
+    return `OPTICS: ${this.colonyMode.toUpperCase()} · PROBES: ${s.telemetry.colonyProbesFired} · MEMBRANE: ${Math.round(s.colonyIntegrity)}% · ${s.rewardSignalActive ? 'REWARD ACTIVE' : 'FIELD NOMINAL'}`;
   }
 
   /**
