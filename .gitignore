@@ -1,0 +1,10 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Local tool state
+.zcode/
+.v2c/
+.pair/
+
+.DS_Store
