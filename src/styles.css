@@ -255,6 +255,15 @@ body,
   padding: 20px 20px 104px;
 }
 
+/* The room-navigation hint does not apply while sitting at the screen */
+body.is-monitor #control-hint {
+  display: none !important;
+}
+
+#monitor-overlay {
+  padding: 48px 20px 100px;
+}
+
 /* ── Workstation Monitor: physical bezel around a desktop browser ───────────── */
 .monitor-bezel {
   width: min(1180px, 95vw);

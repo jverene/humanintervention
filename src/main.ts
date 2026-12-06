@@ -11,6 +11,8 @@ interface ScheduledBeat {
   fn: () => void;
 }
 
+const ROOM_HINT = 'Move mouse to look around · Click objects · Hold E to use · Esc for menu';
+
 class HumanInterventionGame {
   private state = new GameState();
   private audio = new AudioEngine();
@@ -53,6 +55,8 @@ class HumanInterventionGame {
 
   // Input & interaction state
   private pointerLocked = false;
+  private lockPending = false;
+  private lockPendingTimer = 0;
   private isDraggingLook = false;
   private dragStartX = 0;
   private dragStartY = 0;
@@ -61,6 +65,8 @@ class HumanInterventionGame {
   private lastPointerY = 0;
   private cursorNdcX = 0;
   private cursorNdcY = 0;
+  /** The room-navigation hint goes away for good once the player has sent a pulse. */
+  private hintDismissed = false;
 
   private eKeyDown = false;
   private holdProgress = 0;
@@ -145,6 +151,73 @@ class HumanInterventionGame {
     this.syncUiOverlays();
 
     requestAnimationFrame((t) => this.tick(t));
+  }
+
+  /** Focus modes where only the camera moves and nothing gets clicked, so the cursor can stay captured. */
+  private isLookOnlyFocus(): boolean {
+    const f = this.state.focus;
+    return f === 'room' || f === 'inspect_whiteboard' || f === 'inspect_door';
+  }
+
+  /** True while the cursor should be captured: the 360° room, the lean-in views and the afterlife. */
+  private wantsPointerLock(): boolean {
+    const s = this.state;
+    // Once the conversation is over the player needs the cursor back for the way out
+    const ended = s.phase === 'afterlife' && this.afterlifeStage === 'ended';
+    const active =
+      !ended &&
+      (s.phase === 'calibration' ||
+        s.phase === 'prediction' ||
+        s.phase === 'autonomous_trial' ||
+        s.phase === 'crisis' ||
+        s.phase === 'afterlife');
+    return active && !s.paused && this.isLookOnlyFocus();
+  }
+
+  /**
+   * Capture the cursor. Browsers only grant this during a user gesture, so a request made from a
+   * timed event, or from Esc (which is not a gesture), can be refused — every later click or key
+   * press retries it through the listeners in bindGlobalEvents().
+   */
+  private requestPointerLock(): void {
+    if (!this.wantsPointerLock() || this.pointerLocked || this.lockPending) return;
+    if (!this.canvas.requestPointerLock) return;
+    this.lockPending = true;
+    // Safety net in case the browser reports neither a change nor an error
+    window.clearTimeout(this.lockPendingTimer);
+    this.lockPendingTimer = window.setTimeout(() => {
+      this.lockPending = false;
+    }, 1200);
+    try {
+      const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          this.lockPending = false;
+        });
+      }
+    } catch {
+      this.lockPending = false;
+      // Drag look stays available when the browser refuses
+    }
+  }
+
+  /** One line at the bottom of the screen: how to get the mouse back, or how to look around. */
+  private refreshLookHint(): void {
+    const s = this.state;
+    if (s.phase === 'afterlife' || !this.isLookOnlyFocus()) return;
+    if (this.wantsPointerLock() && !this.pointerLocked && !this.lockPending) {
+      this.updateControlHint('Click to capture the mouse');
+      return;
+    }
+    if (this.hintDismissed) {
+      this.updateControlHint('');
+    } else if (s.focus === 'inspect_door') {
+      this.updateControlHint('Move mouse to look down the hallway · Tab to step back');
+    } else if (s.focus === 'inspect_whiteboard') {
+      this.updateControlHint('Move mouse to read the board · Tab to sit back');
+    } else {
+      this.updateControlHint(ROOM_HINT);
+    }
   }
 
   private scheduleBeat(delaySec: number, fn: () => void): void {
