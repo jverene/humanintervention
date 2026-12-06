@@ -37,6 +37,10 @@ interface WordPlane {
 const GOD_FONT = "600 68px 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif";
 const SERIF = "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif";
 const WRAP_CHARS = 18;
+/** The scripture ring: fixed canvas, long replies get smaller letters rather than a wider canvas. */
+const BAND_W = 8192;
+const BAND_H = 160;
+const bandFont = (px: number) => `600 ${px}px ${SERIF}`;
 const PLANE = new THREE.PlaneGeometry(1, 1);
 
 const VOID_VERTEX = /* glsl */ `
@@ -140,6 +144,11 @@ export class AfterlifeScene {
   private readonly words = new THREE.Group();
   private active: WordPlane[] = [];
   private fading: WordPlane[] = [];
+
+  private readonly bandTex: THREE.CanvasTexture;
+  private readonly bandMat: THREE.MeshBasicMaterial;
+  private readonly bandCanvas: HTMLCanvasElement;
+  private bandTarget = 0;
 
   private readonly rings: { mesh: THREE.Mesh; spin: [number, number]; mat: THREE.MeshBasicMaterial }[] = [];
   private readonly particles: THREE.Points;
@@ -505,5 +514,38 @@ export class AfterlifeScene {
       delay,
       phase: Math.random() * Math.PI * 2,
     });
+  }
+
+  /** The whole reply, once around the ring. Seen from inside the cylinder, so it is drawn mirrored. */
+  private paintBand(text: string): void {
+    const c = this.bandCanvas.getContext('2d')!;
+    const W = BAND_W;
+    c.clearRect(0, 0, W, BAND_H);
+    let px = 78;
+    c.font = bandFont(px);
+    const natural = c.measureText(text).width;
+    if (natural > W * 0.96) px = Math.max(34, Math.floor((px * W * 0.96) / natural));
+
+    c.save();
+    c.translate(W, 0);
+    c.scale(-1, 1);
+    c.font = bandFont(px);
+    c.textBaseline = 'middle';
+    const textW = c.measureText(text).width;
+    const x0 = (W - textW) / 2;
+    c.shadowColor = 'rgba(30, 14, 70, 0.95)';
+    c.shadowBlur = 14;
+    c.fillStyle = '#f6f0ff';
+    c.fillText(text, x0, BAND_H / 2);
+    // A second pass without the blur keeps the letters crisp
+    c.shadowBlur = 0;
+    c.fillText(text, x0, BAND_H / 2);
+    // A star in each of the gaps where the reply meets itself
+    c.font = bandFont(Math.round(px * 0.6));
+    c.textAlign = 'center';
+    c.fillText('✦', x0 / 2, BAND_H / 2);
+    c.fillText('✦', W - x0 / 2, BAND_H / 2);
+    c.restore();
+    this.bandTex.needsUpdate = true;
   }
 }
