@@ -1369,6 +1369,15 @@ export class LabBrowser {
     </div>`;
   }
 
+  /** True while the bench recharges after a pulse and the next one cannot be sent yet. */
+  private recharging(): boolean {
+    return this.state.pulseOnCooldown;
+  }
+
+  private rechargeNote(): string {
+    return `<span class="pg-recharge">recharging ${this.state.pulseCooldownSec.toFixed(1)} s</span>`;
+  }
+
   private banner(kind: 'warn' | 'critical' | 'info', ic: string, title: string, sub: string, actions = ''): string {
     return `<div class="pg-banner is-${kind}">
       <span class="pg-banner-ic">${ic}</span>

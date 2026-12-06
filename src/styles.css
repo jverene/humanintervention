@@ -1611,6 +1611,62 @@ body.is-monitor #control-hint {
   font-size: 13px;
 }
 
+/* A pulse action waiting for the bench to recharge, and the final pulse's charge */
+.pg-btn:disabled:not(.is-charging) {
+  cursor: progress;
+  opacity: 0.72;
+}
+
+.pg-btn.is-charging {
+  cursor: progress;
+  opacity: 0.92;
+}
+
+.pg-btn.is-armed {
+  animation: pgArmedPulse 1.15s ease-in-out infinite;
+}
+
+@keyframes pgArmedPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(242, 139, 130, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(242, 139, 130, 0.24);
+  }
+}
+
+.pg-recharge {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.pg-charge {
+  display: inline-block;
+  width: 88px;
+  height: 6px;
+  margin: 0 10px 0 4px;
+  border-radius: 3px;
+  background: rgba(76, 29, 26, 0.35);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.pg-charge > span {
+  display: block;
+  height: 100%;
+  background: var(--pg-warn);
+  transition: width 0.12s linear;
+}
+
+.pg-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 /* Trial Control control bar: pinned to the bottom of the page while it has content below it */
 .pg-deck {
   position: sticky;

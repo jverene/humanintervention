@@ -1224,6 +1224,45 @@ class HumanInterventionGame {
     s.emit();
   }
 
+  private handleSendNextTrialPulse(): void {
+    const s = this.state;
+    if (s.phase === 'autonomous_trial') {
+      if (this.waitOutRecharge()) return;
+      s.telemetry.pulsesManual += 1;
+      this.advanceAutonomousCycle(true);
+    } else if (s.phase === 'crisis') {
+      this.armOrFireFinalPulse();
+    }
+  }
+
+  /**
+   * The final pulse is a decision, not a reflex: the first press arms it, the capacitor charges,
+   * and only then can it be transmitted.
+   */
+  private armOrFireFinalPulse(): void {
+    const s = this.state;
+    if (!s.finalPulseArmed) {
+      s.finalPulseArmed = true;
+      s.finalPulseCharge = 0;
+      s.addLog('ALERT', 'FINAL CERTIFICATION PULSE ARMED — CAPACITOR CHARGING.', 'critical');
+      this.audio.playFinalCharge();
+      s.showNarration('Armed. The capacitor is climbing and the enclosure is ticking. One more press and it is finished.', 5.5, 'final-armed');
+      s.emit();
+      return;
+    }
+    if (s.finalPulseCharge < 1) {
+      // Still charging: the press is registered, but there is nothing to send yet
+      this.audio.playUiTick(false);
+      return;
+    }
+    s.telemetry.pulsesManual += 1;
+    s.telemetry.pulsesSentAfterReward += 1;
+    this.audio.playKeyClick(true);
+    this.audio.playPulseDischarge(s.currentParams.intensityMv, s.currentParams.durationMs);
+    s.addLog('PULSE', 'FINAL CERTIFICATION PULSE TRANSMITTED — ENCLOSURE BREACH DETECTED.', 'critical');
+    this.beginBreakoutDeath('breakout_pulse');
+  }
+
   private handleRunDiagnostic(): void {
     const s = this.state;
     if (s.diagnosticRunning) return;

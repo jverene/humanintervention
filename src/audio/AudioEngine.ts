@@ -260,6 +260,37 @@ export class AudioEngine {
     });
   }
 
+  /** The armed final pulse: a hum that climbs in pitch until the capacitor is full (3.2 s). */
+  playFinalCharge(): void {
+    if (!this.ctx || !this.masterGain || this.silenced) return;
+    const now = this.ctx.currentTime;
+    const dur = 3.2;
+    const osc = this.ctx.createOscillator();
+    const overtone = this.ctx.createOscillator();
+    const lp = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    overtone.type = 'sine';
+    osc.frequency.setValueAtTime(70, now);
+    osc.frequency.exponentialRampToValueAtTime(560, now + dur);
+    overtone.frequency.setValueAtTime(140, now);
+    overtone.frequency.exponentialRampToValueAtTime(1120, now + dur);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(500, now);
+    lp.frequency.exponentialRampToValueAtTime(2400, now + dur);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.07, now + dur);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.25);
+    osc.connect(lp);
+    overtone.connect(lp);
+    lp.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + dur + 0.3);
+    overtone.stop(now + dur + 0.3);
+  }
+
   playPulseDischarge(intensityMv: number, durationMs: number): void {
     if (!this.ctx || !this.masterGain || this.silenced) return;
     const now = this.ctx.currentTime;

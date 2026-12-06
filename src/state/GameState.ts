@@ -182,6 +182,11 @@ export class GameState {
   // Pulse pacing: the bench recharges between pulses, so a run cannot be mashed through in seconds
   pulseCooldownSec = 0;
 
+  // Final certification pulse (Phase D): armed first, then charged, and only then transmitted
+  finalPulseArmed = false;
+  finalPulseCharge = 0; // 0..1 — 1 means ready to transmit
+  static readonly FINAL_PULSE_CHARGE_SEC = 3.2;
+
   // Tension beats already played during this run (each is shown once)
   trialBeatsPlayed = new Set<string>();
 
