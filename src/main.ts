@@ -224,7 +224,12 @@ class HumanInterventionGame {
   /** One line at the bottom of the screen: how to get the mouse back, or how to look around. */
   private refreshLookHint(): void {
     const s = this.state;
-    if (s.phase === 'afterlife' || !this.isLookOnlyFocus()) return;
+    if (s.phase === 'afterlife') return;
+    // At a screen or panel the cursor is meant to be free: nothing to capture, nothing to look around
+    if (!this.isLookOnlyFocus()) {
+      this.updateControlHint('');
+      return;
+    }
     if (this.wantsPointerLock() && !this.pointerLocked && !this.lockPending) {
       this.updateControlHint('Click to capture the mouse');
       return;
