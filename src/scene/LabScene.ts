@@ -2290,6 +2290,12 @@ export class LabScene {
       this.targetPos.copy(REACH_CAM_POS);
       this.focusYaw = nearestAngle(-1.045);
       this.focusPitch = -0.527;
+    } else if (focus === 'inspect_whiteboard') {
+      // Lean out of the chair until the board fills the view; the head is then free to read around
+      this.targetPos.set(-0.9, 1.54, 0.15);
+      this.focusYaw = nearestAngle(Math.PI * 0.5);
+      this.focusPitch = 0.0;
+      this.peekLean = 0;
     } else if (focus === 'inspect_trash') {
       this.targetPos.set(0.32, 1.18, 0.85);
       this.focusYaw = nearestAngle(-2.25);
@@ -2304,6 +2310,7 @@ export class LabScene {
       this.focusPitch = null;
       this.savedRoomYaw = null;
       this.savedRoomPitch = null;
+      this.peekLean = 0;
     }
   }
 
